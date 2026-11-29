@@ -1,49 +1,16 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "language": "ko",
   "repository": "sinduck-Juniorc/supabase-auth-app",
   "development_branch": "development/v3",
   "baseline_tag": "zetamesh-v2.0.0",
   "baseline_commit": "1cf897fe85480fdd0773cc8286746a9e739aa405",
-  "v2_android_version": "0.2.1",
-  "v3_package": "org.zetamesh.gnss.v3",
+  "package": "org.zetamesh.gnss.v3",
+  "app_version": "0.1.0",
   "service_name": "에코 트레킹",
-  "service_name_meaning": "‘에코’는 저전력으로 트래킹한다는 서비스 목표를 표현한다.",
-  "budget": "무료 모델·무료 서비스 범위, 추가 결제·상시 실행을 전제하지 않음",
-  "last_completed": "2026-11-22 UNO R4 WiFi 자동 송신기 업로드 및 시도 30·광고 시작 30 확인. EcoRelay 0.2.0의 화면 꺼짐 시험용 송신·중계·최종 수신 역할 구현, APK 빌드 및 기존 배포본과 서명 일치 확인",
-  "last_verified": "2026-11-23 EcoRelay 0.2.0 배포 APK 무결성·서명·패키지 및 기존 Java 합성 시험 통과. Windows에서 시험 기기의 연결을 확인하지 못해 실물 회차 대기",
-  "next_work": "창가에서 탭 S9 울트라 최종 수신 → S26+ 중계 시작 → 두 화면 잠금 → R4 RESET. 약 100초 후 세션과 잠금 중 순번을 대조한다. 다음 회차는 폰 → 탭 → 폰이다. versions/v3/WINDOW_BLE_TRIAL_ko.md 참조. 추가 AT 명령 전송 중지 유지",
-  "service_plan": "versions/v3/ECO_TREKKING_PLAN_ko.md",
-  "known_limits": [
-    "기지국 탐색 개선·직접 위치 주입 미입증",
-    "EcoRelay 0.2.0의 두 갤럭시 설치·화면 잠금 상태 실물 중계 결과 확인 대기",
-    "개인 전체 백업의 PC 다운로드 실패, 서명키 이전 미확인",
-    "OAuth 만료·무료 사용량·프로젝트 정지를 코드로 제거할 수 없음"
-  ],
-  "services": {
-    "github": {
-      "authentication": "2026-11-23 GitHub 연결로 development/v3 원격 시작 커밋 조회 성공"
-    },
-    "supabase": {
-      "authentication": "2026-11-23 Supabase 연결로 프로젝트 목록 읽기 성공"
-    },
-    "vercel": {
-      "authentication": "이번 Android 읽기 전용 작업에는 미사용·접근 미검증"
-    }
-  },
+  "service_name_meaning": "저전력으로 등산 및 일상 걷기 경로를 기록하는 서비스",
+  "last_completed": "2026-11-29 EcoTrekking 0.1.0 야외 화면 잠금·주머니 보행 실측 검증 합격(0.91km 136개 위치 실제 도로 일치, 배터리 양호) 및 11/28 이전 구형 실험·구형 웹앱 일괄 폐기 정리 완료",
+  "next_work": "v0.2.0 개발: ① 일상 운동 모드 신설 및 결과 확인 시 Google Maps 배경 경로 매핑 연동(API 키 비공개 로컬 주입, 걷는 중 오프라인 저전력 유지), ② 실내 진입 시 GPS 반사파 표류 완화를 위한 정확도 기준 조정, ③ 기록 상세 진입 시 경로 자동 맞춤(fitRoute)",
   "handoff": "docs/SESSION_RESUME_ko.md",
-  "changelog": "versions/v3/CHANGELOG_ko.md",
-  "interruption_cause": "사용자 확인: AI 사용량 한도 초과가 주원인이며 OAuth 만료를 뜻한 것이 아님",
-  "quota_policy": {
-    "bypass_limits": false,
-    "automatic_model_switch": false,
-    "quota_remaining_visible": false,
-    "save_unit": "작은 기능 하나 또는 검증 가능한 중간 결과마다 기록·커밋·푸시",
-    "resume": "사용량 초기화 후 또는 사용 가능한 모델을 사용자가 선택한 뒤 인수인계 문서로 재개"
-  },
-  "control_path_handoff": "versions/v3/CONTROL_PATHS_ko.md",
-  "device_preflight_handoff": "versions/v3/DEVICE_PREFLIGHT_ko.md",
-  "current_phase": "ver.3(에코 트레킹 기획)",
-  "phase_status": "창가 R4 송신 실측 완료, S26+ → 탭 S9 울트라의 화면 잠금 중 실제 수신 대조 대기",
-  "port_communication_handoff": "versions/v3/PORT_COMMUNICATION_RESUME_ko.md"
+  "changelog": "versions/v3/CHANGELOG_ko.md"
 }

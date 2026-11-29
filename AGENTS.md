@@ -1,20 +1,9 @@
-# ZetaMesh 버전 보존 규칙
+# 에코 트레킹 (EcoTrekking) 개발 및 보안 규칙
 
-새 개발을 시작하기 전에 versions/README_ko.md를 읽는다.
-V2 태그 zetamesh-v2.0.0과 baseline/v2는 고정 기준점이다. 이동·삭제·강제 갱신하지 않는다.
-V3 기능은 development/v3 브랜치와 별도 worktree에서 개발한다. main 또는 V2 APK를 직접 덮어쓰지 않는다.
-V3 앱은 org.zetamesh.gnss.v3 패키지로 V2와 분리하고 별도 APK 파일을 사용한다.
-사용자 업로드 원자료·개발 서명키·실물 captures·개인 백업 ZIP은 공개 저장소에 커밋하지 않는다.
-실패와 복귀는 기록을 보존하는 방식으로 수행한다. 검증 없이 가속·안전·실물 성공을 주장하지 않는다.
-
-# 무료 플랜과 세션 재개
-새 대화·환경·모델에서 project-state.json과 docs/SESSION_RESUME_ko.md를 읽고 tools/resume_check.py를 실행한다.
-무료 사용량·OAuth·클라우드 수명을 무제한으로 유지한다고 약속하지 않는다.
-작업 단위마다 CHANGELOG에 완료·시험·실패·다음 명령을 남기고 커밋·푸시한다. 세션 종료 직전 저장에 의존하지 않는다.
-Windows V3 worktree에서는 로컬 상태 확인·커밋에 GitHub Desktop 내장 Git을 사용할 수 있다. 푸시는 GitHub Desktop에서 먼저 시도한다. 셸의 GitHub HTTPS 연결이 실패한 세션에서는 같은 경로로 푸시를 반복하지 않는다. 푸시 후 원격 development/v3의 커밋 해시를 한 번 확인한다. GitHub Desktop 푸시도 실패하면 다른 연결 경로를 검토하고 실패 원인을 CHANGELOG에 기록한다.
-서비스 접근은 각각 재검증한다. 인증 만료 시 해당 연결만 재인증하며 토큰을 공개하거나 권한 검사를 생략하지 않는다.
-문맥을 줄이기 위해 전체 로그·기존 조사를 반복 출력하지 말고 고정 문서와 필요한 부분부터 읽는다.
-
-사용자가 말한 세션 중단은 AI 사용량 한도 초과다. 인증 만료 해결로 이를 대체하지 않는다.
-남은 한도를 알 수 있다고 가정하지 말고 작은 작업 단위로 저장한다. 한도 경고 시 가능한 범위에서 상태 저장을 우선한다.
-새 대화·모델 변경이 사용량을 초기화한다고 안내하지 않는다. 한도 후 무인 지속 실행이나 자동 모델 전환을 약속하지 않는다.
+1. **현행 코드 기준**: 현재 제품은 `android/eco-trekking/`(`org.zetamesh.gnss.v3`)과 상위 폴더의 단독 시연 HTML(`eco-trekking-mvp-preview.html`, `eco-trekking-preview.html`)이다. 2026-11-28 이전의 구형 실험(GNSS 보조, 1홉/EcoRelay BLE, UNO R4, 50노드 시뮬레이션, 구형 로그인 웹앱)은 모두 폐기되었으므로 재도입하거나 참조하지 않는다.
+2. **절대 비공개 항목 (Git 커밋 금지)**:
+   - Android 서명 키(`*.keystore` — 별도 안전 경로 및 바탕화면 `api key` 폴더에 보관)
+   - Google Maps API 키 등 외부 API 키 파일(`*api*key*`, `.env*`, `local.properties` 등)
+   - 거주지·동네 지명이 포함된 실물 지도 사진 및 개인 위치 원자료
+3. **서명 일관성 유지**: 단말기 내 기존 산행 기록(`hikes.db`)을 보존한 채 업데이트할 수 있도록 빌드 시 항상 백업된 동일 서명 키(`eco-trekking-debug.keystore`)를 사용한다.
+4. **세션 재개 및 기록**: 새 대화에서는 `project-state.json`, `docs/SESSION_RESUME_ko.md`, `versions/v3/CHANGELOG_ko.md`를 먼저 읽고 다음 작업부터 이어간다. 검증 없는 실물 성공 주장을 하지 않으며, 기능 단위 완료 시 `CHANGELOG_ko.md`에 기록한다.
