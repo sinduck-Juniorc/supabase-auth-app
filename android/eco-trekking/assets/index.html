@@ -1,0 +1,368 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>에코 트레킹</title><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"><link rel="stylesheet" href="tracking.css"><style>*{box-sizing:border-box}body{background:#edf1e9;color:#153e30;font:18px system-ui}main{max-width:600px;margin:8vh auto;background:#fbfcf7;border-radius:24px;padding:32px}header,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}small{color:#516b58}h1{font-size:36px}article{background:#e3eddd;padding:24px;border-radius:16px;line-height:1.8;margin:16px 0}button,select{font:inherit;padding:12px;border-radius:10px;border:1px solid #a8b9aa;background:white;color:inherit;cursor:pointer}nav button{flex:1}button.active,#action{background:#24593e;color:white}#action{width:100%;margin-bottom:24px}section{min-height:270px}</style><style>
+#action.hike-control{display:grid;place-content:center;gap:4px;position:relative;isolation:isolate;width:148px;height:148px;margin:22px auto 28px;border:0;border-radius:50%;background:#20533c;color:white;font-weight:700;box-shadow:0 0 0 6px #e2ebde}
+.hike-control::before{content:"";position:absolute;inset:4px;border-radius:50%;border:4px solid #86ac93;pointer-events:none}
+.hike-control.running::before{border-color:#577e67;border-top-color:#ceffad;border-right-color:#ceffad;animation:orbit 1.6s linear infinite}
+.hike-control small{color:#d3e8d6;font-size:12px;font-weight:500}
+@keyframes orbit{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.hike-control.running::before{animation:none}}
+</style><style>
+html{min-height:100%;background:#e8eae2}body{margin:0;padding:clamp(12px,5vh,50px) 14px;background:radial-gradient(ellipse at 15% 0%,#f7f6ed,transparent 55%),#e8eae2;color:#22392e;font-family:"Malgun Gothic",system-ui,sans-serif}
+main{box-sizing:border-box;max-width:660px;margin:auto;padding:clamp(20px,5vw,42px);border:1px solid #fff;border-radius:32px;background:#f9faf5;box-shadow:0 20px 55px -25px #293e344f}
+header{padding-bottom:18px;border-bottom:1px solid #dce2d7}header strong{letter-spacing:-.07em}header small{font-size:12px}h1{font-size:clamp(26px,5vw,34px);letter-spacing:-.065em;margin:24px 0 14px}
+.dialface{position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;padding:30px 10px;border-radius:24px;background:radial-gradient(ellipse at 48% 15%,#294b3b,#10271e 78%);box-shadow:inset 0 1px 0 #ffffff33}
+.dialface:before{content:"";position:absolute;inset:0;z-index:-1;opacity:.32;background:repeating-radial-gradient(ellipse at 110% 130%,transparent 0 23px,#7fa18455 24px,transparent 25px 35px)}
+#action.hike-control{width:170px;height:170px;margin:0;color:#edf5e9;font-size:20px;letter-spacing:-.045em;background:radial-gradient(circle at 36% 18%,#40614e,#203f30 62%,#173425);border:1px solid #829c78;box-shadow:0 0 0 5px #182f24,0 0 0 6px #627e65,0 0 0 12px #203b2b,0 8px 25px #06170daa;transition:transform .18s,box-shadow .3s}
+#action.hike-control:hover{transform:translateY(-2px)}#action.hike-control:active{transform:scale(.98)}
+.hike-control small{font-size:12px;color:#b8cdbb;letter-spacing:.06em;margin-bottom:3px}.hike-control::before{inset:4px;border:2px solid #a8be9f44}
+.hike-control.running::before{inset:3px;border:0;background:conic-gradient(from 20deg,transparent 10%,#81b69444 48%,#bad69c 82%,#efffd6 94%,transparent 96%);mask:radial-gradient(farthest-side,transparent calc(100% - 3px),black calc(100% - 2px));animation-duration:2s}
+.stats{display:grid;grid-template-columns:1fr 1fr;padding:18px 0;margin:0;background:transparent;border-radius:0}.stats div{padding:0 16px}.stats div+div{border-left:1px solid #dce2d7}.stats small{display:block;font-size:12px}.stats b{display:block;font-size:clamp(23px,5vw,30px);font-variant-numeric:tabular-nums;letter-spacing:-.05em}.relay{font-size:13px;margin:0 0 22px 16px;color:#526957}
+nav{gap:4px;background:#e9eee4;border:1px solid #dce3d7;padding:4px;border-radius:16px}nav button{background:transparent;border:0;color:#4d6554;font-size:15px;font-weight:600}nav button.active{background:#fff;color:#254c36;box-shadow:0 2px 6px #17382416}button:focus-visible,select:focus-visible{outline:3px solid #ad8136;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){#action.hike-control{transition:none}.hike-control.running::before{animation:none}}
+</style><style>.dialface{min-height:260px;background:#596442 var(--art-forest) center/cover}.dialface:before{display:none}#action.hike-control{color:#fff9dc;background:radial-gradient(circle at 35% 12%,#626e43f5,#384b32f5 68%,#303d29);border-color:#bbaa71;box-shadow:0 0 0 4px #414a2cc9,0 0 0 5px #d4be7e,0 8px 24px #18251580}.hike-control small{color:#e0dbb6}.hike-control.running::before{background:conic-gradient(from 20deg,transparent 10%,#d5c17755 48%,#f4d58c 82%,#fff7cb 94%,transparent 96%)}main{background:#faf8ee}</style><style>
+.butterflies{position:absolute;inset:0;pointer-events:none;overflow:hidden}.butterflies i{position:absolute;left:2%;top:54%;width:max(4px,calc(50% - 104px));height:1px;color:#f6bf65;animation:forest-flight 8s ease-in-out infinite alternate}.butterflies i:nth-child(2){left:auto;right:3%;top:32%;color:#a9dbd4;animation:forest-flight 10s -4s ease-in-out infinite alternate-reverse}.butterflies i:nth-child(3){left:3%;top:68%;color:#fff1b8;animation-duration:12s;animation-delay:-6s}.butterflies em{position:absolute;width:19px;height:14px;filter:drop-shadow(0 1px 1px #30452b99);perspective:50px}.butterflies em:before,.butterflies em:after{content:"";position:absolute;top:0;width:50%;height:100%;background:radial-gradient(ellipse at 55% 26%,#fff5c8 0 9%,transparent 12%),linear-gradient(25deg,#775633,currentColor 55%);border-radius:78% 90% 22% 70%;transform-origin:right 64%;animation:wing-left .44s ease-in-out infinite alternate}.butterflies em:after{left:50%;border-radius:90% 78% 70% 22%;transform-origin:left 64%;animation-name:wing-right}.butterflies i:nth-child(2) em:before,.butterflies i:nth-child(2) em:after{animation-duration:.36s}@keyframes wing-left{to{transform:rotateY(68deg)}}@keyframes wing-right{to{transform:rotateY(-68deg)}}@keyframes forest-flight{0%{transform:translate(0,20px) rotate(-12deg)}30%{transform:translate(38%,-23px) rotate(7deg)}57%{transform:translate(59%,3px) rotate(-8deg)}80%{transform:translate(73%,-38px) rotate(12deg)}100%{transform:translate(80%,-22px) rotate(-4deg)}}@media(prefers-reduced-motion:reduce){.butterflies i,.butterflies em:before,.butterflies em:after{animation:none}}
+</style><style>
+.scene-picker{display:flex;align-items:center;justify-content:flex-end;gap:8px;font-size:13px;color:#53634c;margin-top:12px}.scene-picker select{padding:5px 9px;font-size:13px;background:#faf9ee}
+main:has(#panel select) .scene-picker,main:has(#tabs button:nth-child(3).active) .scene-picker{display:none}
+[data-scene=morning] .dialface{background-image:var(--art-morning)}
+[data-scene=morning] #action.hike-control{background:radial-gradient(circle at 35% 18%,#79734b,#4d5733 68%,#39472a)}
+[data-scene=morning] .butterflies em{width:20px;height:12px;border-radius:60% 58% 55% 52%;background:linear-gradient(100deg,#4a3928 19%,#edba53 20% 43%,#57432c 44% 56%,#f2c567 57% 76%,#58412c 77% 86%,#e8b657 87%);box-shadow:inset 0 -2px 2px #59452c77}
+[data-scene=morning] .butterflies em:before,[data-scene=morning] .butterflies em:after{width:9px;height:10px;top:-7px;left:4px;border:1px solid #938867;background:#fff8dedd;border-radius:80% 70% 45% 60%;transform-origin:bottom;animation:bee-wing .12s ease-in-out infinite alternate}
+[data-scene=morning] .butterflies em:after{left:10px;animation-delay:-.08s}
+@keyframes bee-wing{from{transform:rotate(-24deg) scaleY(.72)}to{transform:rotate(16deg) scaleY(1)}}
+@media(prefers-reduced-motion:reduce){[data-scene=morning] .butterflies em:before,[data-scene=morning] .butterflies em:after{animation:none}}
+</style><style id="translucent-dial">
+#action.hike-control,[data-scene=morning] #action.hike-control{
+  background:linear-gradient(145deg,rgba(38,61,42,.42),rgba(18,38,28,.66));
+  backdrop-filter:blur(1px);
+  color:#fffdf0;
+  text-shadow:0 1px 4px #14291c,0 0 8px #14291c99;
+  border-color:#e9dbaba8;
+  box-shadow:inset 0 1px 1px #fff6d85c,0 0 0 4px #30432e66,0 0 0 5px #e8d7a7a6,0 6px 16px #26341e40;
+}
+#action.hike-control small{color:#faf4dd}
+</style><style>
+#action.hike-control,[data-scene=morning] #action.hike-control{
+ background:radial-gradient(circle at 33% 24%,rgba(240,247,224,.10),transparent 43%),linear-gradient(145deg,rgba(27,49,34,.23),rgba(16,36,24,.37));
+ backdrop-filter:none;color:#fffef6;text-shadow:0 1px 3px #17281c,0 0 5px #17281c,0 0 10px #17281ca8;
+}
+.hike-control.running::before{animation:none;background:none;mask:none;border:1px solid #fff3c288}
+.globe-face{position:absolute;inset:5px;z-index:-1;border-radius:50%;overflow:hidden;pointer-events:none;display:none;background:radial-gradient(circle at 30% 23%,#fff9cd24,transparent 43%),radial-gradient(circle at 42% 39%,transparent 52%,#25371f38 92%);transform:rotate(-16deg)}
+.running .globe-face{display:block}
+.globe-axis,.globe-axis i{position:absolute;inset:0;border-radius:50%;transform-style:preserve-3d}
+.globe-axis{animation:earth-spin 7s linear infinite}
+.globe-axis i{border:1px solid #fff4bb91;backface-visibility:visible}
+.globe-axis i:nth-child(2){transform:rotateY(45deg)}
+.globe-axis i:nth-child(3){transform:rotateY(90deg)}
+.globe-axis i:nth-child(4){transform:rotateY(135deg)}
+@keyframes earth-spin{from{transform:rotateY(0deg)}to{transform:rotateY(360deg)}}
+@media(prefers-reduced-motion:reduce){.globe-axis{animation:none;transform:rotateY(20deg)}}
+</style><style>
+#action.hike-control,[data-scene=morning] #action.hike-control{background:transparent;box-shadow:none;backdrop-filter:none;border:1px solid #fff9dba8}
+.hike-control .globe-face{background:none}
+.hike-control.running .globe-face{display:block}
+</style><style>
+#action.hike-control small.echo-lit{position:relative;isolation:isolate;justify-self:center;color:#fff9df;font:650 23px/1.15 Georgia,serif;letter-spacing:.055em;text-shadow:0 1px 2px #173728}
+.echo-lit::before{content:"";position:absolute;inset:-3px -12px;z-index:-1;border-radius:50%;background:#173e33;filter:blur(6px);pointer-events:none}
+.echo-lit::after{content:"";position:absolute;inset:-5px -12px;border-radius:50%;pointer-events:none;box-shadow:0 0 9px 2px #ffe8a5;opacity:0;animation:echo-reveal .85s ease-out 1}
+@keyframes echo-reveal{from{transform:scale(.76);opacity:.8}to{transform:scale(1.45);opacity:0}}
+@media(prefers-reduced-motion:reduce){.echo-lit::after{animation:none}}
+</style><style id="morning-echo">
+[data-scene="morning"] #action.hike-control small.echo-lit{color:#405db1;text-shadow:none}
+[data-scene="morning"] .echo-lit::before{inset:-5px -15px;background:radial-gradient(ellipse,#fffef8 38%,#edf6ff 64%,#dceeff99 86%);filter:blur(4px)}
+[data-scene="morning"] .echo-lit::after{box-shadow:0 0 11px 2px #d8efff}
+</style><style>
+#leave{font-size:14px;padding:7px 13px}header small{margin-left:auto}dialog{border:1px solid #cad5c4;border-radius:20px;padding:24px;color:#244435;max-width:85vw}dialog::backdrop{background:#13291c70}dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin-bottom:0}
+[data-scene=night] .dialface{background-image:var(--art-night)}
+[data-scene=night] .butterflies em{width:5px;height:5px;background:#fff5b6;border-radius:50%;box-shadow:0 0 6px 3px #efda77bb;animation:glimmer 2.8s ease-in-out infinite alternate}
+[data-scene=night] .butterflies i:nth-child(2) em{animation-delay:-1.4s}
+[data-scene=night] .butterflies em:before,[data-scene=night] .butterflies em:after{display:none}
+@keyframes glimmer{to{opacity:.35}}
+body.departed #leave,body.departed #tabs,body.departed .scene-picker{display:none}
+.farewell.dialface{aspect-ratio:2/1;min-height:0;padding:0;background-size:100% 100%;margin-top:18px}
+.farewell .butterflies i{left:14%;top:78%;width:22px;animation:land 1.7s ease-out both}
+@keyframes land{from{transform:translate(66px,-55px) rotate(-15deg)}to{transform:translate(0,0)}}
+[data-scene=forest] .farewell em{animation:fold 1s 1.4s both}
+@keyframes fold{to{transform:scaleX(.35) rotate(-16deg)}}
+.farewell .sprig{position:absolute;left:calc(14% - 6px);top:80%;font-size:23px;color:#896cac;transform-origin:bottom;animation:sway .7s 1.6s both}
+@keyframes sway{35%{transform:rotate(13deg)}70%{transform:rotate(-6deg)}}
+.window-light{position:absolute;left:84.4%;top:52.4%;width:2.9%;height:6.6%;background:repeating-linear-gradient(90deg,transparent 0 27%,#60482c 28% 34%),repeating-linear-gradient(0deg,#ffd891 0 21%,#68482b 22% 27%);box-shadow:0 0 9px #ffcd80;animation:light-up 1.7s ease-in both}
+@keyframes light-up{0%,32%{opacity:0}100%{opacity:.93}}
+@media(prefers-reduced-motion:reduce){.farewell *,.farewell *::before,.farewell *::after,[data-scene=night] .butterflies em{animation-duration:.001s!important;animation-delay:0s!important;animation-iteration-count:1!important}}
+</style><style id="night-echo-blur">[data-scene="night"] .echo-lit::before{background:radial-gradient(ellipse,#dfbc51 22%,#e6c85cd9 58%,#f0db8252 85%);filter:blur(6px)}</style><style>[data-scene=morning] .butterflies .perched em::before,[data-scene=morning] .butterflies .perched em::after{animation:none;transform:rotate(20deg) scaleY(.55)}.departed .hike-control[hidden]{visibility:hidden}</style><style>[data-scene=forest] .perched em{animation:fold .7s ease-out both}[data-scene=forest] .perched em::before,[data-scene=forest] .perched em::after{animation:none}[data-scene=night] .perched em{animation-duration:4s}@media(prefers-reduced-motion:reduce){[data-scene=forest] .perched em,[data-scene=night] .perched em{animation:none}}</style><style>
+:root{--landscape:var(--art-forest);--paper:#faf8edf5;--ink:#253c2c;--muted:#536448;--wash:#e7ecdc;--edge:#b8c5a4;--accent:#39583b;--veil:#25391a32}
+:root[data-scene=morning]{--landscape:var(--art-morning);--paper:#f6fafff4;--ink:#263e52;--muted:#506779;--wash:#e3eff5;--edge:#b5cdd9;--accent:#3c617b;--veil:#e8f5ff22}
+:root[data-scene=night]{--landscape:var(--art-night);--paper:#21273bf4;--ink:#f5f0df;--muted:#ced0df;--wash:#363d54;--edge:#667086;--accent:#e1cb92;--veil:#171d3a38}
+html{background:var(--wash);min-height:100%}body{isolation:isolate;background:transparent;min-height:100vh;color:var(--ink)}
+body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(var(--veil),var(--veil)),var(--landscape) center center/cover no-repeat}
+main,dialog{background:var(--paper);color:var(--ink);border-color:var(--edge);box-shadow:0 14px 50px #18242e38}
+header,.stats div+div{border-color:var(--edge)}main small,.scene-picker,.relay{color:var(--muted)}
+nav,main article:not(.stats){background:var(--wash);color:var(--ink);border-color:var(--edge)}
+nav button{color:var(--muted)}nav button.active,#action:not(.hike-control){background:var(--accent);color:var(--paper)}
+main select,#leave,#reopen,.scene-picker select,dialog button{background:var(--paper);color:var(--ink);border-color:var(--edge)}
+@media(max-width:650px){body{padding:16px 10px}main{border-radius:22px}}
+</style><style>html[data-scene=forest] main,html[data-scene=forest] body:before{background-image:url(forest.png);background-position:center;background-size:cover;background-repeat:no-repeat}html[data-scene=morning] main,html[data-scene=morning] body:before{background-image:url(morning.png);background-position:center;background-size:cover;background-repeat:no-repeat}html[data-scene=night] main,html[data-scene=night] body:before{background-image:url(night.png);background-position:center;background-size:cover;background-repeat:no-repeat}body:before{background-color:var(--wash)}</style><style>
+main{position:relative;isolation:isolate;overflow:hidden;min-height:min(780px,90svh);display:flex;flex-direction:column;gap:12px;color:#fffdf4;text-shadow:0 1px 4px #12221de0}
+main::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,#15213226,transparent 35%,#131d292e 70%,#10192442)}
+html[data-scene] main .dialface{background:none;border:none;box-shadow:none;border-radius:0}
+main header,main nav,main .stats,main .relay,main article:not(.stats),main .scene-picker,main #reopen{background:linear-gradient(120deg,#1c302c66,#17293570);backdrop-filter:blur(12px);border:1px solid #ffffff4d;border-radius:18px;color:#fffdf4}
+main header{padding:10px 14px}main #panel{flex:1}main .stats{margin-top:12px;padding:14px 0}main .stats div+div{border-color:#ffffff55}
+main .relay{display:table;margin:8px 0;padding:6px 14px}main .scene-picker{align-self:flex-end;margin:0;padding:3px 5px 3px 12px}
+main small,main .stats small,main .scene-picker,main .relay,main nav button{color:#fffdf4}
+main nav button.active,main #leave,main select,main .scene-picker select,main #reopen,main #action:not(.hike-control){background:#233e41c9;color:#fffdf4;border-color:#ffffff55}
+main option{background:#273b40;color:white}main nav{margin-top:auto}main header strong{white-space:nowrap}
+@media(max-width:650px){body{padding:0}main{width:100%;min-height:100svh;margin:0;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));border:none;border-radius:0}main header small{font-size:11px}main h1{margin:12px 0}main .dialface{min-height:clamp(205px,32svh,310px)}}
+</style><style>
+main{position:relative}.weather-art{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1}.cloudbank{position:absolute;width:40%;top:9%;left:-4%;opacity:.87;animation:peek 18s ease-in-out infinite alternate}.cloud-signal{opacity:0}main[data-weather=storm] .cloud-signal{animation:signal 9s ease-in-out infinite}
+@keyframes peek{to{transform:translate(38%,8px) rotate(2deg)}}@keyframes signal{0%,62%,76%,100%{opacity:0}69%,83%{opacity:.8}}
+main[data-weather=clear] .weather-art{display:none}.precip{position:absolute;inset:0;overflow:hidden}.precip i{position:absolute;left:var(--x);top:-20px;width:2px;height:13px;background:#c5deea;border-radius:90% 20%;opacity:.65;animation:fall var(--t) linear var(--d) infinite}
+@keyframes fall{to{transform:translate(-34px,105vh) rotate(9deg)}}main:is([data-weather=snow],[data-weather=blizzard]) .precip i{width:7px;height:7px;background:#fff9ea;border-radius:66% 40%;box-shadow:0 0 3px #bfcee0;animation-name:flake}
+@keyframes flake{50%{transform:translate(13px,52vh) rotate(80deg)}to{transform:translate(-11px,105vh) rotate(145deg)}}
+#forecast:not([hidden]){margin:0;padding:8px 12px;background:#293848cb;color:#fff7de;border-radius:12px;font-size:14px}
+.weather-refuge{display:none;position:absolute;width:100px;height:66px;right:3%;top:54%;pointer-events:none;z-index:1}.weather-refuge svg{width:100%;height:100%}.weather-refuge svg g{display:none}
+[data-scene=morning] .petals,[data-scene=forest] .wideleaf,[data-scene=night] .eaves{display:block}
+main[data-risk=true] .weather-refuge{display:block}main[data-risk=true] .dialface:not(.farewell) .butterflies{visibility:hidden}
+.weather-refuge .butterflies{overflow:visible}.weather-refuge .butterflies i:nth-child(n){width:20px;right:auto;left:26%;top:49%;animation:take-cover 1.8s ease-out both}.weather-refuge .butterflies i:nth-child(2){left:48%;animation-delay:.2s}.weather-refuge .butterflies i:nth-child(3){left:68%;animation-delay:.4s}
+@keyframes take-cover{from{transform:translate(-55px,-30px) rotate(-12deg);opacity:0}35%{opacity:1}to{transform:none}}
+[data-scene] .weather-refuge .butterflies em:before,[data-scene] .weather-refuge .butterflies em:after{animation-iteration-count:5;animation-fill-mode:forwards}
+[data-scene=forest] .weather-refuge em{animation:fold .8s 1.8s both}.weather-refuge .lamp{animation:light-up 2.6s both}
+body.departed .weather-refuge,main:has(#tabs button:not(:first-child).active) .weather-refuge{display:none}
+@media(prefers-reduced-motion:reduce){.weather-art *,.weather-refuge *,.weather-refuge *::before,.weather-refuge *::after{animation:none!important}.precip i{top:var(--x)}}
+</style><style>
+.weather-stamps{position:absolute}.cloud-family{position:absolute;inset:0;overflow:hidden}.cloud-family svg{position:absolute;top:18%;left:-5%;width:clamp(95px,22%,165px);opacity:.9;animation:cloud-nod 16s ease-in-out infinite alternate}.cloud-family svg+svg{top:23%;left:auto;right:-2%;width:clamp(66px,14%,104px);animation:cloud-nod 21s -9s ease-in-out infinite alternate-reverse}.cloud-family svg+svg .cloud-signal{animation-delay:1.2s}
+@keyframes cloud-nod{0%,15%{transform:translate(-8%,-2px) rotate(-5deg)}55%{transform:translate(22%,7px) rotate(3deg)}82%,100%{transform:translate(34%,0) rotate(-2deg)}}
+.precip .sprite,.precip .sprite svg{position:absolute;display:block}.precip .sprite{left:var(--x);top:-30px;width:var(--size);height:var(--size);animation:drop-trip var(--t) linear var(--d) infinite}.sprite svg{width:100%;height:100%;overflow:visible;animation:drop-dance var(--t) ease-in-out var(--d) infinite}
+@keyframes drop-trip{0%{top:-5%;transform:translateX(0);opacity:0}7%{opacity:.94}92%{top:var(--landing);transform:translateX(-13px);opacity:.94}100%{top:var(--landing);transform:translateX(-13px);opacity:0}}
+@keyframes drop-dance{0%{transform:rotate(-10deg) scale(.92)}65%{transform:rotate(11deg) scale(.83,1.18)}91%{transform:scale(.88,1.1)}97%,100%{transform:scale(1.35,.46)}}
+.sprite.flake svg{animation:flake-dance var(--t) ease-in-out var(--d) infinite}
+@keyframes flake-dance{0%{transform:translateX(-5px) rotate(-18deg)}30%{transform:translateX(11px) rotate(42deg)}67%{transform:translateX(-10px) rotate(-35deg)}100%{transform:translateX(5px) rotate(12deg)}}
+@media(prefers-reduced-motion:reduce){.weather-art .sprite{top:var(--landing);opacity:.75}.weather-art .sprite,.weather-art .sprite svg,.weather-art .cloud-family svg{animation:none}}
+</style><style>
+main[data-risk=true] .weather-refuge{width:clamp(126px,25%,155px);height:90px}
+.weather-refuge .butterflies{overflow:visible}
+.weather-refuge .butterflies em{--face:#f5cf78}
+[data-scene=forest] .weather-refuge em{--face:#f2c092;animation:none}
+[data-scene=night] .weather-refuge .butterflies em{--face:#efe799;width:11px;height:13px}
+.weather-refuge .butterflies em .worried{position:absolute;display:block;overflow:visible;left:3px;top:2px;width:22px;height:20px;z-index:2;filter:drop-shadow(0 1px 1px #25302d70);animation:flinch 6.4s 2.5s ease-in-out infinite}
+.weather-refuge .butterflies i:nth-child(2) .worried{animation-delay:2.65s}.weather-refuge .butterflies i:nth-child(3) .worried{animation-delay:2.8s}
+.weather-refuge .teaser{display:block;position:absolute;width:33px;height:37px;left:48%;top:-16%;animation:tease 6.4s 2.5s ease-in-out infinite;transform-origin:center bottom}
+.weather-refuge .cold-imp{display:none}main[data-weather=blizzard] .cold-imp{display:inline}main[data-weather=blizzard] .wet-imp{display:none}
+@keyframes tease{0%,58%,100%{transform:translate(12px,-5px) rotate(8deg)}67%{transform:translate(1px,20px) rotate(-16deg)}73%{transform:translate(4px,12px) rotate(-8deg)}82%{transform:translate(15px,-9px) rotate(14deg)}}
+@keyframes flinch{0%,61%,83%,100%{transform:none}68%{transform:translate(0,3px) rotate(-8deg)}75%{transform:translate(1px,1px) rotate(4deg)}}
+@media(prefers-reduced-motion:reduce){main[data-risk=true] .weather-refuge .worried,main[data-risk=true] .teaser{animation:none}}
+</style><style>
+.worried .relieved{opacity:0}.worried .anxious,.worried .relieved{transition:opacity .6s ease}
+body.departed .worried .anxious{opacity:0}body.departed .worried .relieved{opacity:1}
+body.departed main[data-risk=true] .weather-refuge{display:block}
+body.departed main[data-risk=true] .dialface .butterflies{visibility:hidden}
+body.departed .weather-refuge .butterflies em .worried{animation:happy-bob 2.6s ease-in-out infinite alternate}
+@keyframes happy-bob{to{transform:translateY(-1.6px) rotate(3deg)}}
+body.departed main:not([data-risk=true]) .butterflies em .bye-smile{display:block}
+.bye-smile{position:absolute;left:40%;top:25%;width:10px;height:8px;z-index:2;pointer-events:none}
+body.departed main:not([data-risk=true]) .perched em,body.departed main:not([data-risk=true]) .farewell em{animation:resting-wings 3s ease-in-out infinite alternate}
+@keyframes resting-wings{from{scale:.94 1}to{scale:1 .94}}
+@media(prefers-reduced-motion:reduce){body.departed main .butterflies em,body.departed .weather-refuge .butterflies em .worried{animation:none!important}}
+</style><style>.cloud-family{--grin:1;--scowl:0}body:not(.departed) main[data-risk=true] .cloud-family{--grin:0;--scowl:1}.cloud-grin{opacity:var(--grin,1)}.cloud-scowl{opacity:var(--scowl,0)}.cloud-grin,.cloud-scowl{transition:opacity .4s ease}@media(prefers-reduced-motion:reduce){.cloud-grin,.cloud-scowl{transition:none}}</style><main><div class="weather-art" aria-hidden="true">
+<svg class="weather-stamps" width="0" height="0" aria-hidden="true"><defs>
+<symbol id="imp-drop" viewBox="0 0 36 40"><path d="M19 2C17 12 5 17 5 26a13 12 0 0026-1C30 16 24 11 19 2Z" fill="#8ebfce" stroke="#536082" stroke-width="1.7"/><path d="M10 21q1-5 5-8" stroke="#e7f1e2" fill="none" stroke-linecap="round"/><g class="imp-face"><path d="m10 21 6 3m4 0 7-4" fill="none" stroke="#4c4054" stroke-width="2.4" stroke-linecap="round"/><circle cx="15" cy="26" r="1.4"/><circle cx="22" cy="26" r="1.4"/><path d="M15 31q6 4 10-2" stroke="#673e4d" fill="none" stroke-width="1.6"/></g></symbol>
+<symbol id="imp-snow" viewBox="0 0 36 40"><use href="#ink-snow" x="0" y="2" width="36" height="36"/><circle cx="18" cy="20" r="8" fill="#e0eaf1" stroke="#8c98ae"/><path d="m11 16 5 3m4 0 5-4" fill="none" stroke="#564963" stroke-width="1.8" stroke-linecap="round"/><circle cx="15" cy="21" r="1"/><circle cx="21" cy="21" r="1"/><path d="M15 24q4 3 7-1" stroke="#704960" fill="none" stroke-width="1.4"/></symbol><symbol id="ink-drop" viewBox="0 0 28 34"><path d="M15 2C14 9 4 15 4 22c0 6 4 10 11 10 6 0 10-5 9-11C23 14 18 9 15 2Z" fill="#a9d9de" stroke="#496e81" stroke-width="1.5"/><path d="M8 20q0-4 4-7" fill="none" stroke="#fff6d9" stroke-width="2.3" stroke-linecap="round"/><path d="M10 23q1-2 2 0m5 0q1-2 2 0m-6 3q2 2 4-1" fill="none" stroke="#526272" stroke-width="1.3" stroke-linecap="round"/></symbol>
+<symbol id="ink-snow" viewBox="0 0 36 36"><g fill="none" stroke="#66849c" stroke-width="3" stroke-linecap="round"><path id="frost-branch" d="M18 18V3m0 8-4-4m4 4 4-4"/><use href="#frost-branch" transform="rotate(60 18 18)"/><use href="#frost-branch" transform="rotate(120 18 18)"/><use href="#frost-branch" transform="rotate(180 18 18)"/><use href="#frost-branch" transform="rotate(240 18 18)"/><use href="#frost-branch" transform="rotate(300 18 18)"/></g><g stroke="#fff8e8" stroke-width="1.5" stroke-linecap="round"><path d="M18 3v30M5 10l26 16M5 26l26-16"/></g><circle cx="18" cy="18" r="6" fill="#fffae7" stroke="#99afbf"/><path d="M15 17h.4m4 0h.4m-4 3q2 2 4 0" stroke="#657383" fill="none" stroke-linecap="round"/></symbol>
+<symbol id="ink-cloud" viewBox="0 0 160 80"><path d="M9 58q-5-14 13-18 0-18 19-19 10-15 24-7 19-14 33 3 18-5 25 12 23 0 22 15 16 5 8 15-17 13-48 7-22 8-43 0-36 8-53-8Z" fill="#edebdf" stroke="#788596" stroke-width="2"/><path d="M15 55q16 11 30 3t22-2m27-27q18 13 10 20-6 5-10 0m27 10q13-7 21-4" fill="none" stroke="#bcc2c7" stroke-width="2" stroke-linecap="round"/><g stroke="#696b74" stroke-width="2.3" fill="none" stroke-linecap="round"><path class="cloud-grin" d="M56 42q3-4 6 0m13 0q3-4 6 0m-16 5q4 4 8-1"/><g class="cloud-scowl"><path d="m54 35 9 5m11 0 9-6M65 50q4-5 9-1"/><path d="M60 43h1m15 0h1" stroke-width="3.5"/></g></g><g fill="#e5ad9d" opacity=".72"><ellipse cx="52" cy="46" rx="4" ry="2"/><ellipse cx="85" cy="46" rx="4" ry="2"/></g></symbol>
+</defs></svg><div class="cloud-family"><svg viewBox="0 0 160 80"><use href="#ink-cloud"/><ellipse class="cloud-signal" cx="102" cy="42" rx="12" ry="5" fill="#ffe4a4"/></svg><svg viewBox="0 0 160 80"><use href="#ink-cloud"/><ellipse class="cloud-signal" cx="102" cy="42" rx="12" ry="5" fill="#ffe4a4"/></svg></div>
+<div class="precip"></div></div>
+<div class="weather-refuge" aria-hidden="true"><svg viewBox="0 0 120 74">
+<g class="petals"><path d="M60 72Q59 50 55 30" fill="none" stroke="#658752" stroke-width="4"/><path d="M17 33Q19 17 42 21Q39 0 57 17Q74 -1 78 19Q99 8 103 28Q81 44 55 35Q34 42 17 33Z" fill="#e2c7ec" stroke="#9775a5" stroke-width="2"/><ellipse cx="58" cy="28" rx="10" ry="5" fill="#f6cc69"/></g>
+<g class="wideleaf"><path d="M9 46Q30 -4 109 15Q88 57 9 46Z" fill="#789b64" stroke="#436849" stroke-width="2"/><path d="M12 45Q48 27 99 18M49 31L44 18M66 26L79 36" fill="none" stroke="#c0c98e"/></g>
+<g class="eaves"><path d="M11 32L32 14L104 9L113 23L30 36Z" fill="#54576a" stroke="#383a48" stroke-width="2"/><path d="M29 37L108 24" stroke="#b1946d" stroke-width="4"/><path class="lamp" d="M90 32h9v12h-9z" fill="#ffdd8c"/></g>
+</svg><div class="butterflies"><i><em></em></i><i><em></em></i><i><em></em></i></div></div><header><strong>에코 트레킹</strong><button type="button" id="leave">나가기</button></header><label class="scene-picker">장면 미리보기 <select id="sceneMode"><option value="auto">현재 시간</option><option value="morning">아침 · 꽃밭</option><option value="forest">점심·오후 · 숲</option><option value="night">저녁·새벽 · 산장</option></select></label><label class="scene-picker weather-picker">날씨 미리보기 <select id="weatherMode"><option value="clear">맑음</option><option value="cloud">구름</option><option value="rain">가벼운 비</option><option value="snow">가벼운 눈</option><option value="storm">뇌우 예보</option><option value="downpour">호우 예보</option><option value="blizzard">대설 예보</option></select></label><p id="forecast" role="status" hidden></p><section id="panel"></section><p id="notice" class="relay" role="status" hidden></p><nav id="tabs"></nav></main><script src="tracking-map.js"></script><script src="tracking.js"></script><script>
+(() => {
+  const panel = document.getElementById('panel');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let near = false;
+  let lastFlight = -Infinity;
+  function react(event) {
+    const dial = panel.querySelector('.hike-control.running');
+    if (panel.closest("main").dataset.risk === "true" || !hike || document.body.classList.contains('departed') || !dial || reduced.matches) { near = false; return; }
+    const rect = dial.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const distance = Math.hypot(event.clientX - cx, event.clientY - cy);
+    if (distance > rect.width / 2 + 44) { near = false; return; }
+    if (near || distance > rect.width / 2 + 24 || performance.now() - lastFlight < 1400) return;
+    near = true;
+    lastFlight = performance.now();
+    panel.querySelectorAll('.butterflies em').forEach((butterfly, index) => {
+      const pos = butterfly.getBoundingClientRect();
+      const dx = pos.left + pos.width / 2 - cx;
+      const dy = pos.top + pos.height / 2 - cy;
+      const length = Math.hypot(dx, dy) || 1;
+      const x = dx / length * (44 + index * 8);
+      const y = dy / length * 32 - 10;
+      const turn = dx < 0 ? -18 : 18;
+      butterfly.animate([
+        {transform:'none', offset:0, easing:'cubic-bezier(.12,.72,.22,1)'},
+        {transform:'translate('+x+'px,'+y+'px) rotate('+turn+'deg)', offset:.19, easing:'ease-in-out'},
+        {transform:'translate('+x*.8+'px,'+(y-5)+'px) rotate('+turn*.5+'deg)', offset:.45, easing:'ease-in-out'},
+        {transform:'none', offset:1}
+      ], {duration:1300 + index * 65});
+    });
+  }
+  panel.addEventListener('pointermove', react);
+  panel.addEventListener('pointerdown', react);
+  panel.addEventListener('pointerleave', () => { near = false; });
+})();
+</script><script>
+const sceneMode=document.getElementById('sceneMode');
+function updateScene(){ if(document.body.classList.contains("departed")) return;
+  const hour=new Date().getHours();
+  document.documentElement.dataset.scene=sceneMode.value==='auto'?(hour>=6 && hour<12?'morning':hour>=12 && hour<18?'forest':'night'):sceneMode.value;
+}
+sceneMode.addEventListener('change',updateScene);
+updateScene();
+setInterval(updateScene,30000);
+</script><dialog id="exitAsk" aria-labelledby="exitQuestion"><form method="dialog"><strong id="exitQuestion">산행을 마치고 나갈까요?</strong><menu><button value="cancel" autofocus>계속 걷기</button><button value="finish">마치고 나가기</button></menu></form></dialog>
+<script>
+const leaveButton=document.getElementById('leave');
+const exitAsk=document.getElementById('exitAsk');
+
+function landSceneInsects(field, reveal) {
+  const box = field.getBoundingClientRect();
+  const layer = field.querySelector('.butterflies');
+  const bees = [...layer.querySelectorAll('i')];
+  const positions = bees.map(bee => bee.querySelector('em').getBoundingClientRect());
+  const scene=document.documentElement.dataset.scene;
+  const flowers = {
+    morning:[[.075,.51],[.09,.79],[.17,.87],[.78,.84],[.93,.76],[.96,.93]],
+    forest:[[.12,.66],[.18,.82],[.26,.79],[.74,.81],[.82,.71],[.89,.76]],
+    night:[[.12,.79],[.2,.85],[.29,.82],[.7,.82],[.8,.86],[.91,.79]]
+  }[scene];
+  // Morning artwork uses centered background-size: cover on a 2:1 image.
+  const width = Math.max(box.width, box.height * 2);
+  const height = width / 2;
+  const targets = flowers.map(([x,y])=>[
+    (box.width-width)/2+x*width,(box.height-height)/2+y*height
+  ]).filter(([x,y])=>x>=10 && x<=box.width-10 && y>=10 && y<=box.height-8);
+  const shortMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const flights = bees.map((bee,index)=>{
+    const insect=bee.querySelector('em');
+    const pos=positions[index];
+    const x=pos.left-box.left, y=pos.top-box.top;
+    targets.sort((a,b)=>Math.hypot(a[0]-x,a[1]-y)-Math.hypot(b[0]-x,b[1]-y));
+    const target=targets.shift() || [box.width*(index+1)/4,box.height*.82];
+    const dx=target[0]-10-x, dy=target[1]-8-y;
+    insect.getAnimations().forEach(a=>a.cancel());
+    Object.assign(bee.style,{animation:'none',transform:'none',left:x+'px',top:y+'px',right:'auto',width:'20px'});
+    const flight=bee.animate([
+      {transform:'translate(0,0)'},
+      {transform:'translate('+dx*.5+'px,'+(dy*.35-11)+'px) rotate(-6deg)',offset:.48},
+      {transform:'translate('+dx+'px,'+dy+'px) rotate(4deg)'}
+    ],{duration:shortMotion?1:1250+index*160,easing:'ease-in-out',fill:'forwards'});
+    return flight.finished.then(()=>bee.classList.add('perched'));
+  });
+  Promise.allSettled(flights).then(reveal);
+}
+function farewellFaces(leaving){
+  const host=document.querySelector('main');
+  for(const use of host.querySelectorAll('.precip use,.teaser use')){
+    if(leaving){
+      const id=use.getAttribute('href');
+      if(id==='#imp-drop'||id==='#imp-snow'){
+        use.dataset.original=id;
+        use.setAttribute('href',id==='#imp-drop'?'#ink-drop':'#ink-snow');
+      }
+    }else if(use.dataset.original){
+      use.setAttribute('href',use.dataset.original);
+      delete use.dataset.original;
+    }
+  }
+}
+function addPartingSmiles(){
+  for(const insect of panel.querySelectorAll('.butterflies em')){
+    if(!insect.querySelector('.bye-smile'))insect.insertAdjacentHTML('beforeend','<svg class="bye-smile" viewBox="0 0 14 11" aria-hidden="true"><ellipse cx="7" cy="5.5" rx="7" ry="5.5" fill="#fff0bb"/><path d="M2 5q1-2 2 0m5 0q1-2 2 0M4 7q3 3 6 0" stroke="#574353" fill="none" stroke-linecap="round"/></svg>');
+  }
+}
+function farewell(){
+  const walked=Boolean(lastWalk);
+  const elapsed=walked?formatElapsed(lastWalk.elapsedMs):'';
+  echoReady=false;
+  notice.hidden=true;
+  document.body.classList.add('departed');farewellFaces(true);addPartingSmiles();
+  const scene=document.documentElement.dataset.scene;
+  const ornament=scene==='night'?'<span class="window-light"></span>':scene==='morning'?'<span class="sprig">✿</span>':'<span class="sprig">🌿</span>';
+  const field=panel.querySelector('.dialface');
+  if(field?.querySelector('.butterflies i')){
+    const heading=panel.querySelector('h1');
+    const dial=field.querySelector('.hike-control');
+    dial.style.pointerEvents='none';
+    dial.disabled=true;
+    dial.animate([{opacity:1},{opacity:0}],{duration:240,fill:'forwards'});
+    landSceneInsects(field,()=>{
+      dial.hidden=true;
+      if(scene==='night'){
+        const light=document.createElement('span');
+        light.className='window-light';
+        light.setAttribute('aria-hidden','true');
+        field.append(light);
+        const place=()=>{
+          const host=field.closest("main"), box=host.getBoundingClientRect(), local=field.getBoundingClientRect(); const w=Math.max(host.clientWidth,host.clientHeight*2), h=w/2;
+          Object.assign(light.style,{left:(box.left-local.left+(host.clientWidth-w)/2+w*.844)+'px',top:(box.top-local.top+(host.clientHeight-h)/2+h*.524)+'px',width:(w*.029)+'px',height:(h*.066)+'px'});
+        };
+        place();
+        const observer=new ResizeObserver(place);
+        observer.observe(field);
+        field.cleanupLanding=()=>observer.disconnect();
+      }
+      heading.textContent='오늘도 잘 걸었어요.';
+      heading.tabIndex=-1;
+      heading.focus();
+      const stats=panel.querySelector('.stats');
+      if(stats)stats.innerHTML='<div><small>이번 산행</small><b>'+elapsed+'</b></div>';
+      panel.querySelector('.relay')?.remove();
+      const back=document.createElement('button');
+      back.textContent='처음 화면으로';
+      back.onclick=returnHome;
+      panel.append(back);
+    });
+    return;
+  }
+  panel.innerHTML='<div class="dialface farewell" aria-hidden="true">'+ornament+'<div class="butterflies"><i><em></em></i></div></div><h1 tabindex="-1">'+(walked?'오늘도 잘 걸었어요.':'다음에 또 만나요.')+'</h1>'+(walked?'<p>이번 산행 · '+elapsed+'</p>':'')+'<button id="reopen">처음 화면으로</button>';
+  panel.querySelector('h1').focus();
+  addPartingSmiles();document.getElementById('reopen').onclick=returnHome;
+}
+function returnHome(){farewellFaces(false);panel.querySelector(".dialface")?.cleanupLanding?.();lastWalk=null;document.body.classList.remove('departed');updateScene();tab=0;show();updateStatus();leaveButton.focus();}
+leaveButton.onclick=()=>{if(pending || exitAsk.open)return;if(hike){exitAsk.returnValue='';exitAsk.showModal();}else if(group){finishHike(true);}else farewell();};
+exitAsk.addEventListener('close',()=>{if(exitAsk.returnValue==='finish')finishHike(true);});
+</script><script>
+(() => {
+ const host=document.querySelector('main'), picker=document.getElementById('weatherMode'), note=document.getElementById('forecast'), drops=host.querySelector('.precip');
+ const forecasts={storm:'뇌우',downpour:'호우',blizzard:'대설'};
+ function update(){
+   const mode=picker.value, warning=forecasts[mode], snowy=['snow','blizzard'].includes(mode);
+   host.dataset.weather=mode;host.dataset.risk=String(Boolean(warning));
+   note.hidden=!warning;note.textContent=warning?'예보 예시 · 이 지역에 '+warning+'가 예상돼요.':'';
+   const count=['clear','cloud'].includes(mode)?0:warning?27:12;
+   drops.replaceChildren();
+   for(let n=0;n<count;n++){
+     const d=document.createElement('span');
+     d.className='sprite '+(snowy?'flake':'drop');
+     d.style.setProperty('--x',((n*37+8)%98)+'%');
+     d.style.setProperty('--landing',(42+(n*19)%56)+'%');
+     d.style.setProperty('--size',(n%4===0?24:12+(n*3)%8)+'px');
+     d.style.setProperty('--t',((snowy?8:3.8)+(n%7)*.41)+'s');
+     d.style.setProperty('--d',(-n*1.27)+'s');
+     const id=warning?(snowy?'imp-snow':'imp-drop'):(snowy?'ink-snow':'ink-drop');
+     d.innerHTML='<svg aria-hidden="true" viewBox="'+(warning?'0 0 36 40':snowy?'0 0 36 36':'0 0 28 34')+'"><use href="#'+id+'"/></svg>';
+     drops.append(d);
+   }
+ }
+ picker.addEventListener('change',update);update();
+})();
+</script><script>
+(()=>{
+ const home=document.querySelector('.weather-refuge');
+ const face='<path d="M5 7q2 1 4-2m4 0q2 3 4 2" stroke="#584654" stroke-width="1.4" fill="none"/><g fill="#42384a"><ellipse cx="8" cy="10" rx="1.9" ry="2.5"/><ellipse cx="14" cy="10" rx="1.9" ry="2.5"/></g><g fill="white"><circle cx="8.5" cy="9.2" r=".8"/><circle cx="14.5" cy="9.2" r=".8"/></g><path d="M8.8 15q2-2.4 4.3 0" stroke="#764e59" fill="none"/><path class="tear" d="M16 11q-3 4-.2 4.5 3-.2.2-4.5" fill="#a4dbea" stroke="#6092b1" stroke-width=".5"/>';
+ home.querySelectorAll('.butterflies em').forEach(el=>{
+ el.innerHTML='<svg class="worried" viewBox="0 0 22 20" aria-hidden="true"><ellipse cx="11" cy="10" rx="9.2" ry="8.1" fill="var(--face)" stroke="#685848"/><g class="anxious">'+face+'</g><g class="relieved"><path d="M5 10q2-4 4 0m4 0q2-4 4 0M7 13q4 6 8 0" stroke="#594454" stroke-width="1.4" fill="none" stroke-linecap="round"/><g fill="#df9d91"><circle cx="5" cy="12" r="1.2"/><circle cx="17" cy="12" r="1.2"/></g></g></svg>';
+ });
+ home.insertAdjacentHTML('beforeend','<span class="teaser"><svg viewBox="0 0 36 40"><use class="wet-imp" href="#imp-drop"/><use class="cold-imp" href="#imp-snow"/></svg></span>');
+})();
+</script></html>

@@ -1,36 +1,24 @@
-node_modules/
-.next/
-.env*
-!.env.example
-playwright-report/
-test-results/
-.local-test/
-*.log
-*.tsbuildinfo
-__pycache__/
-.r4-build/
-firmware/uno-r4-wifi/captures/
-.venv-r4/
-/protocol-test
-/protocol-test.exe
-supabase/.temp/
-supabase/.branches/
-
-# 연구 재현에 필요한 실제 실행 로그
-!research/ZetaMesh50/logs/*.log
-!research/ZetaMesh50/revisions/dense90/logs/*.log
-
-# Android 진단 빌드/개인 서명 키/실물 원자료
-android/gnss-assist/build/
-android/gnss-assist/.local/
-android/gnss-assist/captures/
+# 비공개 서명 키 및 모든 API 키 (절대 커밋 금지)
 *.keystore
+*.jks
+*.p12
+*.cer
+.env*
+local.properties
+*api*key*
+*maps*key*
+*secret*
 
-# 개인 S26+ 기기의 로컬 진단 결과
-/s26-capabilities*.json
-reports/s26-cell-search/captures/
+# 로컬 빌드 환경 및 APK 산출물
+.local-test/
+build/
 
-# 버전별 개인 실험 및 복원 백업
+# 개인 위치 원자료 및 실물 촬영 사진
 captures/
 private-backups/
-*.keystore
+*관측*사진*/
+
+# 기타 임시 파일
+*.log
+__pycache__/
+node_modules/
