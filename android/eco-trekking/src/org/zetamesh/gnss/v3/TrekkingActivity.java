@@ -95,6 +95,7 @@ public final class TrekkingActivity extends Activity {
         super.onCreate(saved);
         store = new HikeStore(this);
         web = new WebView(this);
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
