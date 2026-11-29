@@ -6,7 +6,7 @@
   "baseline_tag": "zetamesh-v2.0.0",
   "baseline_commit": "1cf897fe85480fdd0773cc8286746a9e739aa405",
   "package": "org.zetamesh.gnss.v3",
-  "app_version": "0.2.2",
+  "app_version": "0.2.3",
   "service_name": "에코 트레킹",
   "service_name_meaning": "저전력으로 등산 및 일상 걷기 경로를 기록하는 서비스",
   "last_completed": "2026-11-29 EcoTrekking 0.2.0 빌드 및 구글 드라이브 배포 완료: 일상 산책 모드 신설, Android 네이티브 Maps Static API 프록시·디스크 캐시·일일 50회 상한, 지구본→한반도→구름 동화 하강 연출, 구역별 동화 마을 풍경 합성 및 발걸음 수채화 채색 번짐, 실내 GPS 반사파 필터(28m) 개선",
