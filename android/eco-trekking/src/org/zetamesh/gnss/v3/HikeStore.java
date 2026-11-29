@@ -91,6 +91,15 @@ final class HikeStore extends SQLiteOpenHelper {
         return points;
     }
 
+    JSONArray lastCenter() throws JSONException {
+        try (Cursor rows = getReadableDatabase().rawQuery(
+                "SELECT lon, lat FROM fix ORDER BY hike DESC, seq DESC LIMIT 1", null)) {
+            return rows.moveToFirst()
+                    ? new JSONArray().put(rows.getDouble(0)).put(rows.getDouble(1))
+                    : null;
+        }
+    }
+
     private JSONObject summary(Cursor row) throws JSONException {
         return new JSONObject()
                 .put("id", row.getLong(0))

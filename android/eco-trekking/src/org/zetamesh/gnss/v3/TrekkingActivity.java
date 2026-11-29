@@ -9,7 +9,10 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -28,16 +31,55 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import javax.net.ssl.HttpsURLConnection;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.Locale;
 
 public final class TrekkingActivity extends Activity {
     private static final String ORIGIN = "https://ecotrekking.appassets.androidplatform.net";
     private static final String PAGE = ORIGIN + "/index.html";
-    private static final String[] MOUNTAINS = {"북한산", "지리산", "팔공산", "무등산", "내장산"};
+    private static final String[] MOUNTAINS = {"일상 산책", "북한산", "지리산", "팔공산", "무등산", "내장산"};
+    private static final int MAX_DAILY_MAP_CALLS = 50;
+    private static final String[] ZONE_STYLES = {
+            "feature:all|element:labels|visibility:off",
+            "feature:transit|visibility:off",
+            "feature:administrative|visibility:off",
+            "feature:landscape|element:geometry.fill|color:0xeae0c8",
+            "feature:landscape|element:geometry.stroke|visibility:off",
+            "feature:landscape.man_made|element:geometry.fill|color:0xf2c99b",
+            "feature:landscape.man_made|element:geometry.stroke|visibility:off",
+            "feature:landscape.natural|element:geometry.fill|color:0x8fd175",
+            "feature:poi|element:geometry.stroke|visibility:off",
+            "feature:poi.business|element:geometry.fill|color:0xf2c99b",
+            "feature:poi.medical|element:geometry.fill|color:0xf2c99b",
+            "feature:poi.government|element:geometry.fill|color:0xf2c99b",
+            "feature:poi.park|element:geometry.fill|color:0x72bf60",
+            "feature:poi.sports_complex|element:geometry.fill|color:0xc8e67a",
+            "feature:poi.school|element:geometry.fill|color:0xc8e67a",
+            "feature:water|element:geometry.fill|color:0x66bee0",
+            "feature:road.highway|element:geometry.fill|color:0xdf9b46",
+            "feature:road.highway|element:geometry.stroke|color:0xb87729",
+            "feature:road.arterial|element:geometry.fill|color:0xeebe78",
+            "feature:road.arterial|element:geometry.stroke|color:0xc99852",
+            "feature:road.local|element:geometry.fill|color:0xffffff",
+            "feature:road.local|element:geometry.stroke|color:0xe2d8c3"
+    };
     private static final int LOCATION = 10;
     private static final int BLUETOOTH = 11;
     private static final int NOTIFICATION = 12;
+    private final Object mapQuotaLock = new Object();
     private HikeStore store;
     private WebView web;
     private WebMessagePort port;
@@ -91,19 +133,142 @@ public final class TrekkingActivity extends Activity {
         String path = uri.getPath();
         if ("https".equals(uri.getScheme()) && "ecotrekking.appassets.androidplatform.net".equals(uri.getAuthority())
                 && path != null && path.matches("/[a-z0-9.-]+")) {
+            if ("/gmap-key.txt".equals(path)) return blocked();
+            if ("/staticmap.png".equals(path)) return serveStaticMap(uri);
             String mime;
             if (path.endsWith(".html")) mime = "text/html";
             else if (path.endsWith(".js")) mime = "text/javascript";
             else if (path.endsWith(".css")) mime = "text/css";
             else if (path.endsWith(".png")) mime = "image/png";
+            else if (path.endsWith(".jpg")) mime = "image/jpeg";
             else if (path.endsWith(".json")) mime = "application/json";
             else return blocked();
             try {
-                return new WebResourceResponse(mime, mime.equals("image/png") ? null : "UTF-8",
+                boolean binary = mime.startsWith("image/");
+                return new WebResourceResponse(mime, binary ? null : "UTF-8",
                         getAssets().open(path.substring(1)));
             } catch (IOException ignored) { }
         }
         return blocked();
+    }
+
+    private WebResourceResponse serveStaticMap(Uri uri) {
+        try {
+            double lat = Math.max(-85.0, Math.min(85.0, Double.parseDouble(uri.getQueryParameter("lat"))));
+            double lon = Math.max(-180.0, Math.min(180.0, Double.parseDouble(uri.getQueryParameter("lon"))));
+            int zoom = 16;
+            String zParam = uri.getQueryParameter("zoom");
+            if (zParam != null) zoom = Math.max(13, Math.min(17, Integer.parseInt(zParam)));
+
+            String latStr = String.format(Locale.US, "%.4f", lat);
+            String lonStr = String.format(Locale.US, "%.4f", lon);
+            String cacheSpec = "v3-zones:" + latStr + "," + lonStr + ":z" + zoom;
+            String hash = shaHex("SHA-256", cacheSpec.getBytes(StandardCharsets.UTF_8));
+
+            File mapDir = new File(getCacheDir(), "maps");
+            if (!mapDir.exists()) mapDir.mkdirs();
+            File cacheFile = new File(mapDir, hash + ".png");
+            if (cacheFile.isFile() && cacheFile.length() > 256) {
+                return new WebResourceResponse("image/png", null, new FileInputStream(cacheFile));
+            }
+
+            String apiKey = readMapsApiKey();
+            if (apiKey.isEmpty()) return blocked();
+
+            synchronized (mapQuotaLock) {
+                SharedPreferences prefs = getSharedPreferences("map_quota", MODE_PRIVATE);
+                String today = LocalDate.now().toString();
+                int count = today.equals(prefs.getString("date", "")) ? prefs.getInt("count", 0) : 0;
+                if (count >= MAX_DAILY_MAP_CALLS) {
+                    Log.w("EcoTrekking", "Daily Google Static Maps safety cap reached: " + count);
+                    return new WebResourceResponse("text/plain", "UTF-8", 429, "Too Many Requests", null, null);
+                }
+                prefs.edit().putString("date", today).putInt("count", count + 1).apply();
+            }
+
+            StringBuilder query = new StringBuilder("https://maps.googleapis.com/maps/api/staticmap?");
+            query.append("center=").append(latStr).append(",").append(lonStr)
+                    .append("&zoom=").append(zoom)
+                    .append("&size=640x420&scale=2&maptype=roadmap&language=ko")
+                    .append("&key=").append(URLEncoder.encode(apiKey, "UTF-8"));
+            for (String style : ZONE_STYLES) {
+                query.append("&style=").append(URLEncoder.encode(style, "UTF-8"));
+            }
+
+            HttpsURLConnection conn = (HttpsURLConnection) new URL(query.toString()).openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(10000);
+            conn.setRequestProperty("X-Android-Package", getPackageName());
+            conn.setRequestProperty("X-Android-Cert", signingCertSha1());
+
+            try {
+                if (conn.getResponseCode() != 200) {
+                    Log.w("EcoTrekking", "Static map HTTP " + conn.getResponseCode());
+                    return blocked();
+                }
+                byte[] bytes = readBytes(conn.getInputStream(), 2 * 1024 * 1024);
+                if (bytes.length > 256) {
+                    File tmp = new File(mapDir, hash + ".tmp");
+                    try (FileOutputStream out = new FileOutputStream(tmp)) {
+                        out.write(bytes);
+                    }
+                    if (!tmp.renameTo(cacheFile)) {
+                        try (FileOutputStream out = new FileOutputStream(cacheFile)) {
+                            out.write(bytes);
+                        }
+                        tmp.delete();
+                    }
+                }
+                return new WebResourceResponse("image/png", null, new ByteArrayInputStream(bytes));
+            } finally {
+                conn.disconnect();
+            }
+        } catch (Exception error) {
+            Log.w("EcoTrekking", "Unable to fetch static map", error);
+            return blocked();
+        }
+    }
+
+    private String readMapsApiKey() {
+        try (InputStream in = getAssets().open("gmap-key.txt")) {
+            byte[] raw = readBytes(in, 4096);
+            return new String(raw, StandardCharsets.UTF_8).trim();
+        } catch (IOException ignored) {
+            return "";
+        }
+    }
+
+    private String signingCertSha1() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+            if (info.signingInfo != null) {
+                Signature[] sigs = info.signingInfo.hasMultipleSigners()
+                        ? info.signingInfo.getApkContentsSigners()
+                        : info.signingInfo.getSigningCertificateHistory();
+                if (sigs != null && sigs.length > 0) {
+                    return shaHex("SHA-1", sigs[0].toByteArray()).toUpperCase(Locale.US);
+                }
+            }
+        } catch (Exception ignored) { }
+        return "30322C4F8F9FDFD008C92FA9412F42730A22197E";
+    }
+
+    private static String shaHex(String algorithm, byte[] data) throws Exception {
+        byte[] digest = MessageDigest.getInstance(algorithm).digest(data);
+        StringBuilder hex = new StringBuilder(digest.length * 2);
+        for (byte b : digest) hex.append(String.format(Locale.US, "%02x", b & 0xff));
+        return hex.toString();
+    }
+
+    private static byte[] readBytes(InputStream in, int maxBytes) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            if (out.size() + n > maxBytes) throw new IOException("Response too large");
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
     }
 
     private WebResourceResponse blocked() {
@@ -184,9 +349,11 @@ public final class TrekkingActivity extends Activity {
             TrackingService service = TrackingService.current;
             JSONObject active = TrackingService.activeStartedAt == 0 ? null : store.active();
             if (active != null) active.put("elapsedMs", SystemClock.elapsedRealtime() - TrackingService.activeStartedAt);
+            JSONArray lastCenter = store.lastCenter();
             send(new JSONObject().put("kind", "state")
                     .put("active", active == null ? JSONObject.NULL : active)
                     .put("group", service == null ? JSONObject.NULL : service.groupState())
+                    .put("lastCenter", lastCenter == null ? JSONObject.NULL : lastCenter)
                     .put("message", TrackingService.message));
         } catch (JSONException | RuntimeException error) {
             Log.e("EcoTrekking", "Unable to read activity", error);

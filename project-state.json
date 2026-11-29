@@ -6,11 +6,11 @@
   "baseline_tag": "zetamesh-v2.0.0",
   "baseline_commit": "1cf897fe85480fdd0773cc8286746a9e739aa405",
   "package": "org.zetamesh.gnss.v3",
-  "app_version": "0.1.0",
+  "app_version": "0.2.0",
   "service_name": "에코 트레킹",
   "service_name_meaning": "저전력으로 등산 및 일상 걷기 경로를 기록하는 서비스",
-  "last_completed": "2026-11-29 EcoTrekking 0.1.0 야외 화면 잠금·주머니 보행 실측 검증 합격(0.91km 136개 위치 실제 도로 일치, 배터리 양호) 및 11/28 이전 구형 실험·구형 웹앱 일괄 폐기 정리 완료",
-  "next_work": "v0.2.0 개발: ① 일상 운동 모드 신설 및 결과 확인 시 Google Maps 배경 경로 매핑 연동(API 키 비공개 로컬 주입, 걷는 중 오프라인 저전력 유지), ② 실내 진입 시 GPS 반사파 표류 완화를 위한 정확도 기준 조정, ③ 기록 상세 진입 시 경로 자동 맞춤(fitRoute)",
+  "last_completed": "2026-11-29 EcoTrekking 0.2.0 빌드 및 구글 드라이브 배포 완료: 일상 산책 모드 신설, Android 네이티브 Maps Static API 프록시·디스크 캐시·일일 50회 상한, 지구본→한반도→구름 동화 하강 연출, 구역별 동화 마을 풍경 합성 및 발걸음 수채화 채색 번짐, 실내 GPS 반사파 필터(28m) 개선",
+  "next_work": "갤럭시 S26+ 단말기에 EcoTrekking-0.2.0.apk 덮어쓰기 업데이트 후 기존 0.1.0 실측 기록 동화 지도 매핑 및 신규 일상 산책 실측 검증",
   "handoff": "docs/SESSION_RESUME_ko.md",
   "changelog": "versions/v3/CHANGELOG_ko.md"
 }

@@ -21,6 +21,7 @@ let history = [];
 let hasMore = false;
 let selected = null;
 let waitingForFarewell = null;
+let playIntroNext = false;
 
 function send(kind, fields = {}) {
   if (!bridge) {
@@ -80,14 +81,21 @@ function receive(data) {
       if (data.id !== routeId || data.from !== route.length) return;
       route.push(...data.route);
       fetchingRoute = false;
-      mapView?.setRoute(route);
+      mapView?.setRoute(route, Boolean(selected), selected || active);
       requestRoute();
+      if (playIntroNext && mapView && route.length >= (selected?.points || 1)) {
+        playIntroNext = false;
+        mapView.playIntro(false);
+      }
       break;
     case 'devices': showDevices(data); break;
   }
 }
 
 function applyState(data) {
+  if (Array.isArray(data.lastCenter) && data.lastCenter.length === 2) {
+    mountains[0].center = [Number(data.lastCenter[0]), Number(data.lastCenter[1])];
+  }
   const prior = active;
   const priorGroup = group;
   if (prior && !data.active && !data.message && tab !== 0) chooseTab(0);
@@ -157,6 +165,7 @@ function requestRoute() {
 
 function chooseTab(index) {
   selected = null;
+  playIntroNext = false;
   tab = index;
   show();
   if (tab === 3) send('history');
@@ -182,14 +191,39 @@ function show() {
   lockActions();
 }
 
+function mountainLabel(item, rank) {
+  return item.kind === 'village' ? '일상 산책 · 동화 마을 매핑' : rank + '위 ' + item.name;
+}
+
+function mountainPicker(disabled, extraClass = '') {
+  let rank = 0;
+  return '<label class="mountain-picker ' + extraClass + '">코스 선택 <select id="mountain"' + (disabled ? ' disabled' : '') + '>' +
+    mountains.map((item, idx) => {
+      if (item.kind !== 'village') rank++;
+      return '<option value="' + idx + '"' + (mountain === item ? ' selected' : '') + '>' + mountainLabel(item, rank) + '</option>';
+    }).join('') + '</select></label>';
+}
+
+function bindMountain(selectAction) {
+  const el = panel.querySelector('#mountain');
+  if (!el) return;
+  el.onchange = event => {
+    mountain = mountains[Number(event.target.value)];
+    selectAction();
+  };
+}
+
 function showHike() {
-  panel.innerHTML = '<h1>' + (hike ? '산행 중' : '산행 준비') + '</h1><div class="dialface">' +
+  const isVillage = mountain.kind === 'village';
+  panel.innerHTML = '<h1>' + (hike ? (isVillage ? '산책 기록 중' : '산행 중') : (isVillage ? '산책 준비' : '산행 준비')) + '</h1>' +
+    mountainPicker(Boolean(hike || group), 'home-place-picker') +
+    '<div class="dialface">' +
     (hike ? '<div aria-hidden="true" class="butterflies"><i><em></em></i><i><em></em></i><i><em></em></i></div>' : '') +
     '<button id="action" class="hike-control ' + (hike ? 'running' : '') +
     '"><span class="globe-face" aria-hidden="true"><span class="globe-axis"><i></i><i></i><i></i><i></i></span></span>' +
     '<small' + (hike && echoReady ? ' class="echo-lit"' : '') + '>' +
     (hike ? (echoReady ? 'Echo' : '작동 중') : '준비됨') + '</small>' +
-    (hike ? '산행 종료' : group ? '동행 준비' : '산행 시작') + '</button></div>' +
+    (hike ? '기록 종료' : group ? '동행 준비' : (isVillage ? '운동 시작' : '산행 시작')) + '</button></div>' +
     '<article class="stats"><div><small>경과 시간</small><b id="elapsed">00:00:00</b></div>' +
     '<div><small>이동 거리</small><b id="distance">0.00 km</b></div></article>' +
     '<button class="mountain-link" id="viewMountain"></button><p class="relay" id="recordState" hidden></p>';
@@ -201,6 +235,7 @@ function showHike() {
   const mountainButton = panel.querySelector('#viewMountain');
   mountainButton.textContent = mountain.name + ' 지도 보기';
   mountainButton.onclick = () => chooseTab(1);
+  bindMountain(() => showHike());
   updateStats();
 }
 
@@ -239,47 +274,59 @@ function startEcho() {
   echoFrame = requestAnimationFrame(frame);
 }
 
-function mountainPicker(disabled) {
-  return '<label class="mountain-picker">산 선택 <select id="mountain"' + (disabled ? ' disabled' : '') + '>' +
-    mountains.map((item,i) => '<option value="' + i + '"' + (mountain === item ? ' selected' : '') +
-      '>' + (i+1) + '위 ' + item.name + '</option>').join('') + '</select></label>';
-}
-
-function bindMountain(selectAction) {
-  panel.querySelector('#mountain').onchange = event => {
-    mountain = mountains[Number(event.target.value)];
-    selectAction();
-  };
-}
-
-function mapShell() {
-  return '<section class="map-card" aria-label="등산로 지도"><div class="map-frame">' +
-    '<canvas aria-label="등산로와 기록 경로"></canvas><div class="map-tools" aria-label="지도 조작">' +
+function mapShell(item, isHistoryView = false) {
+  const baseLabel = item?.kind === 'village' ? '동화 구역 풍경' : '등산로';
+  return '<section class="map-card" aria-label="경로 지도"><div class="map-frame">' +
+    '<div class="flight-badge" id="flightBadge" hidden></div>' +
+    '<canvas aria-label="지도와 기록 경로"></canvas><div class="map-tools" aria-label="지도 조작">' +
+    (isHistoryView ? '<button id="replayIntro" class="intro-btn">지구본 비행</button><button id="toggleStamps" class="stamp-on">기억 스탬프</button>' : '') +
     '<button id="zoomIn" aria-label="확대">+</button><button id="zoomOut" aria-label="축소">−</button>' +
-    '<button id="fitMountain">등산로</button><button id="fitRoute">기록 경로</button></div></div>' +
-    '<div class="map-note"><span class="trail-key">등산로</span><span class="route-key">기록 경로</span>' +
+    (!isHistoryView ? '<button id="fitMountain">전체</button>' : '') +
+    '<button id="fitRoute">기록 경로</button></div></div>' +
+    '<div class="map-note"><span class="trail-key">' + baseLabel + '</span><span class="route-key">꽃길 경로 · 피크 금빛</span>' +
     '<small id="mapSource"></small></div></section>';
 }
 
-function attachMap(item) {
+function attachMap(item, autoFitRoute = false) {
   const canvas = panel.querySelector('canvas');
-  mapView = new TrekkingMap(canvas, panel.querySelector('#mapSource'));
+  mapView = new TrekkingMap(canvas, panel.querySelector('#mapSource'), panel.querySelector('#flightBadge'));
+  mapView.autoFitPending = autoFitRoute;
+  mapView.recordMeta = selected || active;
   mapView.select(item);
-  mapView.setRoute(route);
+  mapView.setRoute(route, autoFitRoute, selected || active);
+
+  const replayBtn = panel.querySelector('#replayIntro');
+  if (replayBtn) replayBtn.onclick = () => mapView.playIntro(true);
+  const stampBtn = panel.querySelector('#toggleStamps');
+  if (stampBtn) {
+    stampBtn.onclick = () => {
+      mapView.showStamps = !mapView.showStamps;
+      stampBtn.classList.toggle('stamp-on', mapView.showStamps);
+      mapView.draw();
+    };
+  }
   panel.querySelector('#zoomIn').onclick = () => mapView.scaleAt(canvas.clientWidth/2, canvas.clientHeight/2, 1.5);
   panel.querySelector('#zoomOut').onclick = () => mapView.scaleAt(canvas.clientWidth/2, canvas.clientHeight/2, 1/1.5);
-  panel.querySelector('#fitMountain').onclick = () => mapView.fit();
+  const fitMtn = panel.querySelector('#fitMountain');
+  if (fitMtn) fitMtn.onclick = () => mapView.fit();
   panel.querySelector('#fitRoute').onclick = () => mapView.fitRoute();
   requestRoute();
-  mapView.setRoute(route);
+  mapView.setRoute(route, autoFitRoute, selected || active);
+  if (playIntroNext && route.length) {
+    playIntroNext = false;
+    mapView.playIntro(false);
+  }
 }
 
 function showMap() {
-  panel.innerHTML = '<h1>등산로 지도</h1>' + mountainPicker(Boolean(hike || group)) +
-    '<p class="relay" id="visitCount"></p>' + mapShell();
-  attachMap(mountain);
+  panel.innerHTML = '<h1>코스 지도</h1>' + mountainPicker(Boolean(hike || group)) +
+    '<p class="relay" id="visitCount"></p>' + mapShell(mountain, false);
+  attachMap(mountain, false);
   const updateCount = () => {
-    panel.querySelector('#visitCount').textContent = '2025년 국립공원 탐방객 ' + mountain.visits.toLocaleString('ko-KR') + '명';
+    panel.querySelector('#visitCount').textContent = mountain.kind === 'village'
+      ? 'Google Maps 구역 연동 · 동화 속 마을 풍경 & 발걸음 수채화 번짐'
+      : '2025년 국립공원 탐방객 ' + mountain.visits.toLocaleString('ko-KR') + '명 · 오프라인 등산로';
+    panel.querySelector('.trail-key').textContent = mountain.kind === 'village' ? '동화 구역 풍경' : '등산로';
   };
   updateCount();
   bindMountain(() => { mapView.select(mountain); updateCount(); });
@@ -293,9 +340,9 @@ function showGroup() {
       (group.running ? '<p>' + group.turn + '번 단말기 차례 · ' +
         (group.gps ? '이 휴대폰이 GPS 기록 중' : '공통 경로 수신 중') + '</p>' : '') + '</article>' +
       '<div class="app-actions">' +
-      (group.host && !group.running && group.members > 1 ? '<button data-group-command id="startTogether">동행 산행 시작</button>' : '') +
+      (group.host && !group.running && group.members > 1 ? '<button data-group-command id="startTogether">동행 시작</button>' : '') +
       (group.running ? '<button id="sharedMap">공통 경로 보기</button>' : '') +
-      '<button data-group-command id="endTogether">' + (group.running ? '동행 산행 종료' : '동행 연결 닫기') + '</button></div>';
+      '<button data-group-command id="endTogether">' + (group.running ? '동행 종료' : '동행 연결 닫기') + '</button></div>';
     const start = panel.querySelector('#startTogether');
     if (start) start.onclick = () => {
       if (send('beginGroup')) { pending = 'begin'; lockActions(); }
@@ -304,10 +351,10 @@ function showGroup() {
     if (sharedMap) sharedMap.onclick = () => chooseTab(1);
     panel.querySelector('#endTogether').onclick = () => finishHike();
   } else if (hike) {
-    panel.innerHTML = '<h1>동행</h1><article>혼자 산행을 종료한 뒤 동행을 시작할 수 있어요.</article>';
+    panel.innerHTML = '<h1>동행</h1><article>진행 중인 기록을 종료한 뒤 동행을 시작할 수 있어요.</article>';
   } else {
     panel.innerHTML = '<h1>동행</h1>' + mountainPicker(false) +
-      '<article class="app-card"><p>같은 산을 선택한 참가자끼리 GPS 기록을 번갈아 맡고 공통 경로를 저장합니다.</p>' +
+      '<article class="app-card"><p>같은 코스를 선택한 참가자끼리 GPS 기록을 번갈아 맡고 공통 경로를 저장합니다.</p>' +
       '<p>휴대폰을 미리 Bluetooth로 페어링한 뒤 방장이 만든 6자리 코드를 입력하세요.</p>' +
       '<div class="app-actions"><button data-group-command id="host">동행 만들기</button>' +
       '<button data-group-command id="join">동행 참가</button><button id="pair">Bluetooth 설정</button></div>' +
@@ -346,14 +393,16 @@ function showDevices(data) {
 
 function showHistory() {
   if (selected) {
+    const targetMtn = mountains.find(item => item.name === selected.mountain) || mountains[0];
     panel.innerHTML = '<h1>산행 경로</h1><button class="mountain-link" id="toHistory">기록 목록</button>' +
       '<p class="relay">' + selected.mountain + ' · ' + formatDistance(selected.meters) + ' · ' +
-      selected.points + '개 위치</p>' + mapShell();
-    attachMap(mountains.find(item => item.name === selected.mountain) || mountains[0]);
-    panel.querySelector('#toHistory').onclick = () => { selected = null; show(); };
+      selected.points + '개 위치</p>' + mapShell(targetMtn, true);
+    attachMap(targetMtn, true);
+    panel.querySelector('#toHistory').onclick = () => { selected = null; playIntroNext = false; show(); };
     return;
   }
-  panel.innerHTML = '<h1>기록</h1><section id="historyList" class="history-list"></section>';
+  panel.innerHTML = '<h1>기록</h1><p class="relay">기록을 선택하면 지구본 하강 후 동화 마을 풍경과 꽃길이 피어납니다.</p>' +
+    '<section id="historyList" class="history-list"></section>';
   const list = panel.querySelector('#historyList');
   if (!history.length) {
     list.innerHTML = '<article>아직 완료한 기록이 없습니다.</article>';
@@ -366,9 +415,13 @@ function showHistory() {
     title.textContent = record.mountain + (record.status === 'interrupted' ? ' · 중단됨' : '');
     const detail = document.createElement('span');
     detail.textContent = new Date(record.started).toLocaleDateString('ko-KR') + ' · ' +
-      formatElapsed(record.elapsedMs) + ' · ' + formatDistance(record.meters);
+      formatElapsed(record.elapsedMs) + ' · ' + formatDistance(record.meters) + ' · ' + record.points + '개 위치';
     row.append(title, detail);
-    row.onclick = () => { selected = record; show(); };
+    row.onclick = () => {
+      selected = record;
+      playIntroNext = true;
+      show();
+    };
     list.append(row);
   }
   if (hasMore) {
