@@ -80,7 +80,7 @@ public final class TrackingService extends Service implements LocationListener {
             int types = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
             boolean collective = "host".equals(mode) || "join".equals(mode);
             if (collective && Build.VERSION.SDK_INT >= 31) types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
-            startForeground(1, notification(), types);
+            startForeground(1, notification("일상 산책".equals(mountain)), types);
             store.recover();
             message = "";
             if (collective) {
@@ -143,7 +143,7 @@ public final class TrackingService extends Service implements LocationListener {
         }
     }
 
-    private Notification notification() {
+    private Notification notification(boolean everydayWalk) {
         getSystemService(NotificationManager.class)
                 .createNotificationChannel(new NotificationChannel(CHANNEL, "산행 기록", NotificationManager.IMPORTANCE_LOW));
         PendingIntent view = PendingIntent.getActivity(this, 0, new Intent(this, TrekkingActivity.class)
@@ -152,14 +152,15 @@ public final class TrackingService extends Service implements LocationListener {
                 new Intent(this, TrackingService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                .setContentTitle("에코 트레킹").setContentText("산행 경로를 기록하고 있어요.")
+                .setContentTitle("에코 트레킹")
+                .setContentText(everydayWalk ? "일상 산책 경로를 기록하고 있어요." : "산행 경로를 기록하고 있어요.")
                 .setOngoing(true).setContentIntent(view)
                 .addAction(new Notification.Action.Builder(null, "기록 종료", stop).build()).build();
     }
 
     @Override public void onLocationChanged(Location point) {
         if (!tracking || (group != null && !group.ownsGps())
-                || !point.hasAccuracy() || point.getAccuracy() > 50f) return;
+                || !point.hasAccuracy() || point.getAccuracy() > 28f) return;
         long signal = point.getElapsedRealtimeNanos() / 1_000_000;
         if (signal < gpsStartedAt || signal <= lastSignal) return;
 
@@ -167,7 +168,7 @@ public final class TrackingService extends Service implements LocationListener {
         lastSignal = signal;
         boolean continued = lastPoint != null && !gap;
         double meters = continued ? lastPoint.distanceTo(point) : 0;
-        if (continued && meters < Math.max(5, (lastPoint.getAccuracy() + point.getAccuracy()) / 2)) return;
+        if (continued && meters < Math.max(6.0, (lastPoint.getAccuracy() + point.getAccuracy()) * 0.62)) return;
         if (continued && meters > 12 * (signal - lastPoint.getElapsedRealtimeNanos() / 1_000_000) / 1000.0) {
             gap = true;
             return;

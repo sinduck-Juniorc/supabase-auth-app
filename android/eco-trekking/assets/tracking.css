@@ -2,13 +2,17 @@ main #panel {min-width:0}
 main [hidden] {display:none!important}
 main[data-tab]:not([data-tab="0"]) .scene-picker,
 main[data-tab]:not([data-tab="0"]) #forecast {display:none}
+body:not(.departed) main[data-tab="0"] .scene-picker:not(.weather-picker),
+body:not(.departed) main[data-tab="3"] .scene-picker:not(.weather-picker) {display:flex!important}
+body:not(.departed) main[data-tab="0"] .weather-picker {display:flex!important}
 main button:disabled {opacity:.62;cursor:default}
 main .mountain-link, main .app-actions button, main #joinDetails button {
   background:#233e41dc;color:#fffdf4;border:1px solid #ffffff55;
 }
 .mountain-link {margin:10px 0 2px;font-size:14px}
-.mountain-picker {display:flex;align-items:center;gap:14px;margin:.5rem 0;font-weight:600}
-main input,main select {font:inherit;border:1px solid #f2fff055;border-radius:10px;padding:7px 9px}
+.mountain-picker {display:flex;align-items:center;gap:12px;margin:.5rem 0;font-weight:600;flex-wrap:wrap}
+.home-place-picker {justify-content:center;font-size:14px;margin:6px 0 10px}
+main input,main select {font:inherit;border:1px solid #f2fff055;border-radius:10px;padding:7px 9px;max-width:100%}
 main input {color:#183b30;background:#f9fcf2;width:8em}
 main nav button {padding-inline:7px;min-width:0}
 .app-actions {display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
@@ -18,11 +22,19 @@ main nav button {padding-inline:7px;min-width:0}
 #joinDetails label {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .map-card {margin:12px 0 18px;border-radius:18px;overflow:hidden;background:#263f3aeb;
   border:1px solid #ffffff60;color:#fffdf4}
-.map-frame {position:relative}
+.map-frame {position:relative;overflow:hidden}
 .map-frame canvas {display:block;width:100%;height:clamp(270px,52dvh,480px);touch-action:none}
+.flight-badge {
+  position:absolute;left:10px;top:10px;z-index:2;padding:5px 11px;border-radius:999px;
+  background:rgba(24,36,52,.82);border:1px solid rgba(255,243,204,.58);color:#fff8e3;
+  font-size:12px;letter-spacing:-.02em;pointer-events:none;backdrop-filter:blur(6px);
+}
+.flight-badge[hidden] {display:none!important}
 .map-tools {position:absolute;right:8px;bottom:8px;display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
-.map-tools button {color:#243c30;background:#f7faee;border:1px solid #698372;min-height:38px;padding:5px 9px;font-size:13px}
-.map-tools button:nth-child(-n+2) {font-size:17px;min-width:36px}
+.map-tools button {color:#243c30;background:#f7faee;border:1px solid #698372;min-height:36px;padding:5px 9px;font-size:12.5px}
+.map-tools button.intro-btn {background:linear-gradient(135deg,#2d4d3e,#1f3830);color:#fff9e6;border-color:#d9c48c;font-weight:650}
+.map-tools button.stamp-on {background:#f6ecd2;color:#3a2d1b;border-color:#b79862;font-weight:650}
+#zoomIn,#zoomOut {font-size:17px;min-width:36px}
 .map-note {display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 12px;font-size:12px}
 .map-note small {flex-basis:100%;font-size:11px}
 .trail-key::before,.route-key::before {content:"";display:inline-block;width:14px;height:3px;margin:0 6px 3px 0;background:#87b092}
