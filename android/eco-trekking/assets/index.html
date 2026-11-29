@@ -318,6 +318,7 @@ function farewell(){
       if(stats)stats.innerHTML='<div><small>이번 산행</small><b>'+elapsed+'</b></div>';
       panel.querySelector('.relay')?.remove();
       const back=document.createElement('button');
+      back.id='reopen';
       back.textContent='처음 화면으로';
       back.onclick=returnHome;
       panel.append(back);
