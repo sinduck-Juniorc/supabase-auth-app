@@ -28,10 +28,10 @@ main nav button {padding-inline:7px;min-width:0}
 .pin {font-variant-numeric:tabular-nums;letter-spacing:.15em}
 #joinDetails {display:grid;justify-items:start;gap:10px;margin-top:14px}
 #joinDetails label {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.map-card {margin:12px 0 18px;border-radius:18px;overflow:hidden;background:#263f3aeb;
+.map-card {margin:12px 0 18px;border-radius:18px;overflow:hidden;background:#223834;
   border:1px solid #ffffff60;color:#fffdf4;contain:content}
 .map-frame {position:relative;overflow:hidden}
-.map-frame canvas {display:block;width:100%;height:clamp(270px,52dvh,480px);touch-action:none}
+.map-frame canvas {display:block;width:100%;height:clamp(270px,52dvh,480px);touch-action:none;transform:translateZ(0);will-change:transform}
 .flight-badge {
   position:absolute;left:10px;top:10px;z-index:2;padding:5px 11px;border-radius:999px;
   background:rgba(24,36,52,.90);border:1px solid rgba(255,243,204,.58);color:#fff8e3;

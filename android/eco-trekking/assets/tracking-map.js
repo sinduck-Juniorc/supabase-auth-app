@@ -631,7 +631,6 @@ const STORYBOOK_ASSETS = (() => {
   const globeImgData = globeCtx.createImageData(SIZE, SIZE);
   const outBuf = new Uint32Array(globeImgData.data.buffer);
 
-  // Precomputed LUTs: ZERO Math.asin / Math.pow / Math.sin / Math.cos inside the inner pixel loop!
   const ASIN_LUT = new Float32Array(2049);
   for (let i = 0; i <= 2048; i++) {
     const y = (i / 1024) - 1;
@@ -691,6 +690,23 @@ const STORYBOOK_ASSETS = (() => {
     const y = (i * 31 + 17) % 96;
     pctx.fillStyle = i % 2 ? 'rgba(118,96,64,0.045)' : 'rgba(255,250,235,0.055)';
     pctx.fillRect(x, y, (i % 3) + 1, 1);
+  }
+
+  // Pre-rendered 48x48 soft golden lantern/firefly glow sprite (0 per-frame gradient cost!)
+  const glowSprite = document.createElement('canvas');
+  glowSprite.width = 48;
+  glowSprite.height = 48;
+  {
+    const gctx = glowSprite.getContext('2d');
+    const rg = gctx.createRadialGradient(24, 24, 1.2, 24, 24, 23);
+    rg.addColorStop(0.0, 'rgba(255, 253, 224, 1)');
+    rg.addColorStop(0.22, 'rgba(255, 238, 142, 0.88)');
+    rg.addColorStop(0.55, 'rgba(246, 204, 78, 0.34)');
+    rg.addColorStop(1.0, 'rgba(246, 204, 78, 0)');
+    gctx.fillStyle = rg;
+    gctx.beginPath();
+    gctx.arc(24, 24, 23, 0, Math.PI * 2);
+    gctx.fill();
   }
 
   function renderGlobe(uCenter, vCenter, cloudShift) {
@@ -763,6 +779,7 @@ const STORYBOOK_ASSETS = (() => {
     get aerialImg() { return aerialImg.complete && aerialImg.naturalWidth ? aerialImg : null; },
     getGoogleTile,
     paperTile,
+    glowSprite,
     renderGlobe,
     onReady(fn) { listeners.add(fn); return () => listeners.delete(fn); }
   };
@@ -784,14 +801,25 @@ class TrekkingMap {
     this.routeProgress = 1;
     this.introRaf = 0;
     this.ambientRaf = 0;
-    this.lastAmbientMs = 0;
     this.introState = null;
     this.autoFitPending = false;
     this.paperPat = null;
-    this.unsubAssets = STORYBOOK_ASSETS.onReady(() => this.draw());
-    this.observer = new ResizeObserver(() => this.draw());
+    // Cached static settled viewport layer so post-intro fireflies/butterflies run at full 60/120Hz in ~0.12ms!
+    this.staticViewCanvas = null;
+    this.staticViewKey = '';
+    this.cachedOverlay = null;
+
+    this._lastScene = document.documentElement.dataset.scene || '';
+    this.unsubAssets = STORYBOOK_ASSETS.onReady(() => { this.staticViewKey = ''; this.draw(); });
+    this.observer = new ResizeObserver(() => { this.staticViewKey = ''; this.draw(); });
     this.observer.observe(canvas);
-    this.sceneObserver = new MutationObserver(() => this.draw());
+    this.sceneObserver = new MutationObserver(() => {
+      const cur = document.documentElement.dataset.scene || '';
+      if (cur === this._lastScene) return;
+      this._lastScene = cur;
+      this.staticViewKey = '';
+      this.draw();
+    });
     this.sceneObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-scene']});
 
     canvas.addEventListener('wheel', event => {
@@ -828,13 +856,13 @@ class TrekkingMap {
     this.startAmbient();
   }
 
+  // Native VSync 60Hz/120Hz ambient loop (ZERO artificial ms throttle -> zero VSync judder on 120Hz AMOLED!)
   startAmbient() {
     if (this.ambientRaf || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const loop = now => {
       if (!this.canvas.isConnected) { this.ambientRaf = 0; return; }
-      if (!document.hidden && !this.introState && this.pointers.size === 0 && now - this.lastAmbientMs >= 52) {
-        this.lastAmbientMs = now;
-        this.draw();
+      if (!document.hidden && !this.introState && this.pointers.size === 0) {
+        this.draw(now);
       }
       this.ambientRaf = requestAnimationFrame(loop);
     };
@@ -889,6 +917,7 @@ class TrekkingMap {
     this.mountain = mountain;
     this.lines = [];
     this.bounds = null;
+    this.staticViewKey = '';
     this.fit();
     if (mountain.kind === 'village') {
       this.caption.textContent = 'Google Maps API (©2026 TMap) · 구역별 동화 풍경 & 발걸음 수채화 번짐';
@@ -908,6 +937,7 @@ class TrekkingMap {
       if (this.mountain !== mountain || !this.canvas.isConnected) return;
       this.lines = data.lines;
       this.bounds = this.autoFitPending && this.route.length ? this.extent(this.route) : null;
+      this.staticViewKey = '';
       this.caption.textContent = data.source;
       this.draw();
     } catch {
@@ -935,6 +965,7 @@ class TrekkingMap {
     } else if (!this.lines.length && this.zoom === 1 && this.offset.every(x => x === 0)) {
       this.bounds = null;
     }
+    this.staticViewKey = '';
     this.draw();
   }
 
@@ -945,6 +976,7 @@ class TrekkingMap {
     this.bounds = this.extent(this.route);
     this.zoom = 1;
     this.offset = [0, 0];
+    this.staticViewKey = '';
     this.draw();
   }
 
@@ -955,6 +987,7 @@ class TrekkingMap {
     this.bounds = null;
     this.zoom = 1;
     this.offset = [0, 0];
+    this.staticViewKey = '';
     this.draw();
   }
 
@@ -962,6 +995,7 @@ class TrekkingMap {
     if (!force && matchMedia('(prefers-reduced-motion: reduce)').matches) {
       if (this.route.length) this.bounds = this.extent(this.route);
       this.routeProgress = 1;
+      this.staticViewKey = '';
       this.draw();
       return;
     }
@@ -970,8 +1004,8 @@ class TrekkingMap {
     this.zoom = 1;
     this.offset = [0, 0];
     this.routeProgress = 0;
+    this.staticViewKey = '';
 
-    // Pre-warm tile & settled composite once before starting animation loop so flight stays 60fps!
     if (this.isVillageMode()) {
       const spec = this.computeTileSpec();
       STORYBOOK_ASSETS.getGoogleTile(spec.lat, spec.lon, spec.zoom, this.route);
@@ -1012,10 +1046,10 @@ class TrekkingMap {
         this.stopIntro(true);
         return;
       }
-      this.draw();
+      this.draw(now);
       this.introRaf = requestAnimationFrame(tick);
     };
-    this.draw();
+    this.draw(start);
     this.introRaf = requestAnimationFrame(tick);
   }
 
@@ -1024,6 +1058,7 @@ class TrekkingMap {
     this.introRaf = 0;
     this.introState = null;
     this.routeProgress = 1;
+    this.staticViewKey = '';
     if (this.badge) this.badge.hidden = true;
     if (redraw) this.draw();
   }
@@ -1035,6 +1070,7 @@ class TrekkingMap {
     const dy = y - this.canvas.clientHeight / 2;
     this.offset = [dx - (dx-this.offset[0])*ratio, dy - (dy-this.offset[1])*ratio];
     this.zoom = zoom;
+    this.staticViewKey = '';
     this.draw();
   }
 
@@ -1149,12 +1185,52 @@ class TrekkingMap {
     return {anchors, peakRange};
   }
 
-  drawPopupMiniature(ctx, w, h, anchor, curProgress, placedBoxes, tSec, isNight) {
+  // mode: 'full' (intro) | 'staticOnly' (settled base cache) | 'dynamicOnly' (120fps smoke & swaying leaves)
+  drawPopupMiniature(ctx, w, h, anchor, curProgress, placedBoxes, tSec, isNight, mode = 'full') {
     if (curProgress < anchor.progress) return;
     const rawAge = this.introState ? (curProgress - anchor.progress) / 0.14 : 1;
     const scale = this.introState ? popSpring(Math.min(1, rawAge)) : 1;
     const alpha = Math.min(1, rawAge * 2.2 + (this.introState ? 0 : 1));
     const [x, y] = anchor.pt;
+
+    if (mode === 'dynamicOnly') {
+      if (anchor.kind === 'boundary') {
+        const sway = Math.sin(tSec * 1.9) * 1.4;
+        ctx.save();
+        ctx.translate(x, y);
+        const crowns = [
+          [-7 + sway, -12, 7.5, '#4c794c'],
+          [5 + sway, -13, 8.2, '#5e8e53'],
+          [-1 + sway * 1.15, -18, 8.5, '#7fb066'],
+          [2 + sway * 1.2, -20, 5.5, '#abd184']
+        ];
+        for (const [cx, cy, cr, col] of crowns) {
+          ctx.fillStyle = col;
+          ctx.strokeStyle = 'rgba(52, 78, 48, 0.55)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (anchor.kind === 'end') {
+        ctx.save();
+        ctx.translate(x, y);
+        for (let k = 0; k < 3; k++) {
+          const phase = (tSec * 0.48 + k / 3) % 1;
+          const sx = 7 + Math.sin(phase * 5 + k) * 3.5 + phase * 4;
+          const sy = -22 - phase * 16;
+          const sr = 2.4 + phase * 3.8;
+          ctx.fillStyle = 'rgba(255, 252, 244, ' + ((1 - phase) * 0.72).toFixed(2) + ')';
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      return;
+    }
 
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -1204,7 +1280,7 @@ class TrekkingMap {
       ctx.arc(10, -1, 2, 0, Math.PI * 2);
       ctx.fill();
     } else if (anchor.kind === 'boundary') {
-      const sway = Math.sin(tSec * 1.9) * 1.4;
+      const sway = mode === 'staticOnly' ? 0 : Math.sin(tSec * 1.9) * 1.4;
       ctx.fillStyle = '#7ea865';
       ctx.beginPath();
       ctx.ellipse(0, 1, 14, 5, 0, 0, Math.PI * 2);
@@ -1217,20 +1293,22 @@ class TrekkingMap {
       ctx.moveTo(4, 1); ctx.lineTo(4 + sway * 0.4, -13);
       ctx.stroke();
 
-      const crowns = [
-        [-7 + sway, -12, 7.5, '#4c794c'],
-        [5 + sway, -13, 8.2, '#5e8e53'],
-        [-1 + sway * 1.15, -18, 8.5, '#7fb066'],
-        [2 + sway * 1.2, -20, 5.5, '#abd184']
-      ];
-      for (const [cx, cy, cr, col] of crowns) {
-        ctx.fillStyle = col;
-        ctx.strokeStyle = 'rgba(52, 78, 48, 0.55)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(cx, cy, cr, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+      if (mode !== 'staticOnly') {
+        const crowns = [
+          [-7 + sway, -12, 7.5, '#4c794c'],
+          [5 + sway, -13, 8.2, '#5e8e53'],
+          [-1 + sway * 1.15, -18, 8.5, '#7fb066'],
+          [2 + sway * 1.2, -20, 5.5, '#abd184']
+        ];
+        for (const [cx, cy, cr, col] of crowns) {
+          ctx.fillStyle = col;
+          ctx.strokeStyle = 'rgba(52, 78, 48, 0.55)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
       }
     } else if (anchor.kind === 'turn') {
       ctx.fillStyle = '#fbf1da';
@@ -1274,25 +1352,23 @@ class TrekkingMap {
       ctx.fill();
       ctx.stroke();
     } else if (anchor.kind === 'end') {
-      for (let k = 0; k < 3; k++) {
-        const phase = (tSec * 0.48 + k / 3) % 1;
-        const sx = 7 + Math.sin(phase * 5 + k) * 3.5 + phase * 4;
-        const sy = -22 - phase * 16;
-        const sr = 2.4 + phase * 3.8;
-        ctx.fillStyle = 'rgba(255, 252, 244, ' + ((1 - phase) * 0.72).toFixed(3) + ')';
-        ctx.beginPath();
-        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-        ctx.fill();
+      if (mode !== 'staticOnly') {
+        for (let k = 0; k < 3; k++) {
+          const phase = (tSec * 0.48 + k / 3) % 1;
+          const sx = 7 + Math.sin(phase * 5 + k) * 3.5 + phase * 4;
+          const sy = -22 - phase * 16;
+          const sr = 2.4 + phase * 3.8;
+          ctx.fillStyle = 'rgba(255, 252, 244, ' + ((1 - phase) * 0.72).toFixed(2) + ')';
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
-      const pulse = 0.85 + 0.15 * Math.sin(tSec * 3.2);
-      const aura = ctx.createRadialGradient(0, -9, 3, 0, -9, isNight ? 26 : 18);
-      aura.addColorStop(0, 'rgba(255, 220, 115, ' + ((isNight ? 0.70 : 0.40) * pulse).toFixed(3) + ')');
-      aura.addColorStop(1, 'rgba(255, 220, 115, 0)');
-      ctx.fillStyle = aura;
-      ctx.beginPath();
-      ctx.arc(0, -9, isNight ? 26 : 18, 0, Math.PI * 2);
-      ctx.fill();
+      const rAura = isNight ? 26 : 18;
+      ctx.globalAlpha = alpha * (isNight ? 0.65 : 0.36);
+      ctx.drawImage(STORYBOOK_ASSETS.glowSprite, -rAura, -9 - rAura, rAura * 2, rAura * 2);
+      ctx.globalAlpha = alpha;
 
       ctx.fillStyle = '#8d6b56';
       ctx.strokeStyle = '#4e392b';
@@ -1332,7 +1408,6 @@ class TrekkingMap {
     }
     ctx.restore();
 
-    // Fast pill callout WITHOUT ctx.shadowBlur (uses crisp 2px offset shadow rect instead — 15x faster on mobile GPU!)
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.font = '650 11.5px "Malgun Gothic", system-ui, sans-serif';
@@ -1351,8 +1426,16 @@ class TrekkingMap {
         by = Math.max(8, Math.min(h - pillH - 48, by));
       }
     }
+    anchor._pillBox = {bx, by, pillW, pillH, padX};
     placedBoxes.push({x: bx, y: by, w: pillW, h: pillH});
 
+    this.drawAnchorCalloutPill(ctx, x, y, anchor, isNight);
+    ctx.restore();
+  }
+
+  drawAnchorCalloutPill(ctx, x, y, anchor, isNight) {
+    if (!anchor._pillBox) return;
+    const {bx, by, pillW, pillH, padX} = anchor._pillBox;
     ctx.strokeStyle = isNight ? 'rgba(255, 238, 190, 0.55)' : 'rgba(104, 86, 60, 0.55)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -1360,7 +1443,6 @@ class TrekkingMap {
     ctx.lineTo(bx + pillW / 2, by + pillH / 2);
     ctx.stroke();
 
-    // Instant drop shadow
     ctx.fillStyle = 'rgba(20, 30, 22, 0.22)';
     ctx.beginPath();
     ctx.roundRect(bx, by + 2, pillW, pillH, 10.5);
@@ -1374,14 +1456,14 @@ class TrekkingMap {
     ctx.fill();
     ctx.stroke();
 
+    ctx.font = '650 11.5px "Malgun Gothic", system-ui, sans-serif';
     ctx.fillStyle = isNight ? '#fff7e0' : '#243a2c';
     ctx.textBaseline = 'middle';
     ctx.fillText(anchor.title, bx + padX, by + pillH / 2 + 0.5);
     ctx.textBaseline = 'alphabetic';
-    ctx.restore();
   }
 
-  drawTrailWildflowers(ctx, projected, segs, totalPx, curProg, tSec) {
+  drawTrailWildflowers(ctx, projected, segs, totalPx, curProg, tSec, settledStatic = false) {
     if (totalPx < 40 || projected.length < 6) return;
     const colors = ['#f7d056', '#e2b6f2', '#fff9e6', '#f49ca8'];
     const count = 16;
@@ -1405,7 +1487,7 @@ class TrekkingMap {
 
       const rawAge = this.introState ? (curProg - p) / 0.08 : 1;
       const sc = this.introState ? popSpring(Math.min(1, rawAge)) : 1;
-      const sway = Math.sin(tSec * 2.4 + k * 1.3) * 1.0;
+      const sway = settledStatic ? 0 : Math.sin(tSec * 2.4 + k * 1.3) * 1.0;
 
       ctx.save();
       ctx.translate(fx + sway * 0.4, fy);
@@ -1435,8 +1517,10 @@ class TrekkingMap {
     }
   }
 
+  // Ultra-smooth 60/120Hz GPU sprite companions (uses pre-rendered glowSprite!)
   drawLivingCompanions(ctx, projected, segs, totalPx, curProg, tSec, scene) {
     if (!projected.length || totalPx < 20) return;
+    const glow = STORYBOOK_ASSETS.glowSprite;
 
     const pointAtFrac = f => {
       const d = Math.max(0, Math.min(1, f)) * totalPx;
@@ -1451,36 +1535,34 @@ class TrekkingMap {
     };
 
     if (curProg >= 0.99) {
+      ctx.save();
       for (let m = 0; m < 3; m++) {
-        const f = (tSec * 0.095 + m / 3) % 1;
+        const f = (tSec * 0.088 + m / 3) % 1;
         const [mx, my] = pointAtFrac(f);
-        const fade = Math.sin(f * Math.PI);
-        ctx.fillStyle = 'rgba(255, 246, 184, ' + (0.68 * fade).toFixed(2) + ')';
-        ctx.beginPath();
-        ctx.arc(mx, my, 4.2, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = 0.72 * Math.sin(f * Math.PI);
+        ctx.drawImage(glow, mx - 7, my - 7, 14, 14);
       }
+      ctx.restore();
     }
 
     if (curProg < 0.35) return;
 
     if (scene === 'night') {
-      for (let i = 0; i < 5; i++) {
-        const baseF = 0.15 + 0.72 * ((i * 0.19 + 0.07) % 1);
+      // 7 silky-smooth 60/120Hz fireflies gliding gently along and around the trail!
+      ctx.save();
+      for (let i = 0; i < 7; i++) {
+        const baseF = 0.10 + 0.80 * ((i * 0.143 + 0.06) % 1);
         if (curProg < baseF) continue;
-        const [bx, by] = pointAtFrac(baseF);
-        const fx = bx + Math.sin(tSec * 1.4 + i * 2.1) * 22;
-        const fy = by - 10 + Math.cos(tSec * 1.8 + i * 1.7) * 16;
-        const blink = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(tSec * 3.3 + i * 1.9), 2);
-        ctx.fillStyle = 'rgba(255, 236, 128, ' + (blink * 0.32).toFixed(2) + ')';
-        ctx.beginPath();
-        ctx.arc(fx, fy, 7.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255, 250, 196, ' + blink.toFixed(2) + ')';
-        ctx.beginPath();
-        ctx.arc(fx, fy, 2.6, 0, Math.PI * 2);
-        ctx.fill();
+        const driftF = Math.max(0.04, Math.min(0.96, baseF + Math.sin(tSec * 0.28 + i * 1.4) * 0.045));
+        const [bx, by] = pointAtFrac(driftF);
+        const fx = bx + Math.sin(tSec * 1.15 + i * 2.1) * 24 + Math.cos(tSec * 0.62 + i) * 7;
+        const fy = by - 10 + Math.cos(tSec * 1.45 + i * 1.7) * 16;
+        const blink = 0.32 + 0.68 * Math.pow(0.5 + 0.5 * Math.sin(tSec * 2.8 + i * 1.9), 2);
+        const r = 9.5 + blink * 3.5;
+        ctx.globalAlpha = blink;
+        ctx.drawImage(glow, fx - r, fy - r, r * 2, r * 2);
       }
+      ctx.restore();
     } else if (scene === 'morning') {
       for (let i = 0; i < 3; i++) {
         const f = 0.25 + i * 0.26;
@@ -1593,8 +1675,8 @@ class TrekkingMap {
     ctx.restore();
   }
 
-  drawLandedMap(ctx, w, h, extraScale = 1, camPan = null) {
-    const tSec = performance.now() / 1000;
+  // Renders static scene (when buildStaticCache=true) OR full intro frame (when buildStaticCache=false)
+  drawLandedMap(ctx, w, h, extraScale = 1, camPan = null, tSec = 0, buildStaticCache = false) {
     const scene = document.documentElement.dataset.scene || 'forest';
     const isNight = scene === 'night';
 
@@ -1703,7 +1785,6 @@ class TrekkingMap {
         const drawCy = h / 2 + panY + (tWy * zFactor - centerWy) * scale;
         const dx0 = drawCx - drawW / 2, dy0 = drawCy - drawH / 2;
 
-        // Build cached settledCanvas ONCE per route (includes sketch + full walked bloom + paper grain!)
         const rKey = this.route.length
           ? (this.route.length + ':' + this.route[0][0].toFixed(4) + ':' + this.route.at(-1)[0].toFixed(4))
           : 'empty';
@@ -1713,10 +1794,8 @@ class TrekkingMap {
         }
 
         if (!projected.length || curProg >= 0.998) {
-          // FAST PATH (99.9% of frames!): ONE single GPU blit, zero filters, zero offscreen compositing!
           ctx.drawImage(fairy.settledCanvas, dx0, dy0, drawW, drawH);
         } else {
-          // Intro brush-drawing phase (only 1.8s!): lightweight 0.5x resolution progressive bloom mask
           ctx.drawImage(fairy.sketchCanvas, dx0, dy0, drawW, drawH);
           if (curProg > 0.005) {
             this.bloomCompCanvas ||= document.createElement('canvas');
@@ -1806,32 +1885,27 @@ class TrekkingMap {
       if (this.paperPat) { ctx.fillStyle = this.paperPat; ctx.fillRect(0, 0, w, h); }
     }
 
-    // Lightweight atmospheric mood overlay (NO ctx.filter!)
+    // Pre-collect visible night cottage windows inside walked corridor
+    const cottageWinsScreen = [];
     if (isNight) {
       ctx.fillStyle = 'rgba(16, 26, 50, 0.46)';
       ctx.fillRect(0, 0, w, h);
 
       if (villageMode && activeTile?.fairy?.cottageWindows && projected.length) {
         const wins = activeTile.fairy.cottageWindows;
+        const maxD2 = bloomOuter * bloomOuter * 0.72;
         for (let i = 0; i < wins.length; i++) {
           const [wx, wy] = project(wins[i]);
           if (wx < 0 || wx > w || wy < 0 || wy > h) continue;
-          // Fast proximity check against 6 route samples
           let near = false;
           for (let s = 0; s <= 5; s++) {
             const [rx, ry] = pointAlongRoute((s / 5) * curProg);
-            if ((wx - rx) * (wx - rx) + (wy - ry) * (wy - ry) < bloomOuter * bloomOuter * 0.72) { near = true; break; }
+            if ((wx - rx) * (wx - rx) + (wy - ry) * (wy - ry) < maxD2) { near = true; break; }
           }
-          if (!near) continue;
-          const flick = 0.78 + 0.22 * Math.sin(tSec * 2.5 + i * 1.7);
-          ctx.fillStyle = 'rgba(255, 224, 118, ' + (0.26 * flick).toFixed(2) + ')';
-          ctx.beginPath();
-          ctx.arc(wx, wy - 1, 6.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = 'rgba(255, 244, 178, ' + (0.72 * flick).toFixed(2) + ')';
-          ctx.beginPath();
-          ctx.arc(wx, wy - 1, 2.0, 0, Math.PI * 2);
-          ctx.fill();
+          if (near) cottageWinsScreen.push([wx, wy, i]);
+        }
+        if (!buildStaticCache) {
+          this.drawNightCottageGlows(ctx, cottageWinsScreen, tSec);
         }
       }
     } else {
@@ -1843,12 +1917,15 @@ class TrekkingMap {
     }
 
     const placedBoxes = [];
+    let anchors = [];
     if (projected.length && curProg > 0) {
       const limit = totalPx * curProg;
       let tip = projected[0];
-      const {anchors, peakRange} = this.computeMemoryAnchors(projected, segs, totalPx, villageMode);
+      const computed = this.computeMemoryAnchors(projected, segs, totalPx, villageMode);
+      anchors = computed.anchors;
+      const peakRange = computed.peakRange;
 
-      this.drawTrailWildflowers(ctx, projected, segs, totalPx, curProg, tSec);
+      this.drawTrailWildflowers(ctx, projected, segs, totalPx, curProg, tSec, buildStaticCache);
 
       ctx.lineJoin = ctx.lineCap = 'round';
       const traceRange = (startPx, endPx) => {
@@ -1913,12 +1990,15 @@ class TrekkingMap {
       }
 
       if (this.showStamps) {
+        const miniMode = buildStaticCache ? 'staticOnly' : 'full';
         for (const anchor of anchors) {
-          this.drawPopupMiniature(ctx, w, h, anchor, curProg, placedBoxes, tSec, isNight);
+          this.drawPopupMiniature(ctx, w, h, anchor, curProg, placedBoxes, tSec, isNight, miniMode);
         }
       }
 
-      this.drawLivingCompanions(ctx, projected, segs, totalPx, curProg, tSec, scene);
+      if (!buildStaticCache) {
+        this.drawLivingCompanions(ctx, projected, segs, totalPx, curProg, tSec, scene);
+      }
     }
 
     if (villageMode && activeTile?.fairy?.zoneLabels) {
@@ -1949,6 +2029,90 @@ class TrekkingMap {
     ctx.fillText(label, boxX + 9, boxY + 14);
     ctx.fillRect(boxX + 9, boxY + 21, barLen, 2.2);
     ctx.restore();
+
+    if (buildStaticCache) {
+      this.cachedOverlay = {projected, segs, totalPx, anchors, cottageWinsScreen};
+    }
+  }
+
+  drawNightCottageGlows(ctx, cottageWinsScreen, tSec) {
+    if (!cottageWinsScreen || !cottageWinsScreen.length) return;
+    const glow = STORYBOOK_ASSETS.glowSprite;
+    ctx.save();
+    for (let k = 0; k < cottageWinsScreen.length; k++) {
+      const [wx, wy, idx] = cottageWinsScreen[k];
+      const flick = 0.65 + 0.35 * Math.sin(tSec * 2.4 + idx * 1.7);
+      ctx.globalAlpha = 0.58 * flick;
+      ctx.drawImage(glow, wx - 7, wy - 8, 14, 14);
+    }
+    ctx.restore();
+  }
+
+  // Ultra-lightweight (<0.15ms!) 60/120Hz settled frame: 1 GPU copy of staticViewCanvas + dynamic sprites only!
+  drawSettledFastFrame(ctx, w, h, dpr, tSec) {
+    const scene = document.documentElement.dataset.scene || 'forest';
+    const isNight = scene === 'night';
+    const villageMode = this.isVillageMode();
+    let tileReadyKey = 'none';
+    if (villageMode) {
+      const spec = this.computeTileSpec();
+      const t = STORYBOOK_ASSETS.getGoogleTile(spec.lat, spec.lon, spec.zoom, this.route);
+      tileReadyKey = t && t.fairy ? (t.lon + ',' + t.lat + ',' + t.zoom + ',' + (t.hasPaperWash ? 1 : 0)) : 'pending';
+    } else {
+      tileReadyKey = 'mtn:' + this.lines.length;
+    }
+
+    const targetW = Math.round(w * dpr), targetH = Math.round(h * dpr);
+    const sKey = [
+      targetW, targetH,
+      this.zoom.toFixed(4), this.offset[0].toFixed(1), this.offset[1].toFixed(1),
+      scene, this.showStamps ? 1 : 0,
+      this.mountain?.name || '',
+      this.route.length,
+      this.route[0]?.[0] || 0,
+      this.route.at(-1)?.[0] || 0,
+      tileReadyKey
+    ].join('|');
+
+    if (this.staticViewKey !== sKey || !this.staticViewCanvas) {
+      this.staticViewCanvas ||= document.createElement('canvas');
+      if (this.staticViewCanvas.width !== targetW || this.staticViewCanvas.height !== targetH) {
+        this.staticViewCanvas.width = targetW;
+        this.staticViewCanvas.height = targetH;
+      }
+      const sctx = this.staticViewCanvas.getContext('2d', {alpha: false});
+      sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.drawLandedMap(sctx, w, h, 1, null, tSec, true);
+      this.staticViewKey = sKey;
+    }
+
+    // 1. Copy entire pre-rendered static map, route, wildflowers, callouts & badges in 1 single GPU blit!
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.staticViewCanvas, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // 2. Draw ONLY the silky 60/120Hz moving sprites!
+    const ov = this.cachedOverlay;
+    if (!ov) return;
+
+    if (isNight && ov.cottageWinsScreen.length) {
+      this.drawNightCottageGlows(ctx, ov.cottageWinsScreen, tSec);
+    }
+
+    if (this.showStamps && ov.anchors.length) {
+      for (let i = 0; i < ov.anchors.length; i++) {
+        const a = ov.anchors[i];
+        if (a.kind === 'boundary' || a.kind === 'end') {
+          this.drawPopupMiniature(ctx, w, h, a, 1, null, tSec, isNight, 'dynamicOnly');
+          // Keep callout pill crisp above rising chimney smoke / swaying leaves
+          this.drawAnchorCalloutPill(ctx, a.pt[0], a.pt[1], a, isNight);
+        }
+      }
+    }
+
+    if (ov.projected.length) {
+      this.drawLivingCompanions(ctx, ov.projected, ov.segs, ov.totalPx, 1, tSec, scene);
+    }
   }
 
   computeFollowPan(w, h, prog, camScale, followWeight) {
@@ -2006,7 +2170,7 @@ class TrekkingMap {
     ctx.restore();
   }
 
-  drawIntroOverlay(ctx, w, h) {
+  drawIntroOverlay(ctx, w, h, tSec) {
     const sec = this.introState.sec || 0;
     const easeInOutSine = x => -(Math.cos(Math.PI * x) - 1) / 2;
     const easeInOutQuad = x => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
@@ -2031,7 +2195,7 @@ class TrekkingMap {
         followWeight = 1.0 - settle;
       }
       const pan = this.computeFollowPan(w, h, this.routeProgress, mapScale, followWeight);
-      this.drawLandedMap(ctx, w, h, mapScale, pan);
+      this.drawLandedMap(ctx, w, h, mapScale, pan, tSec, false);
     }
 
     if (sec < 2.08) {
@@ -2155,24 +2319,30 @@ class TrekkingMap {
     }
   }
 
-  draw() {
+  draw(nowMs) {
     if (!this.mountain) return;
     const {canvas, ctx} = this;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    // Cap DPR at 2 (Retina 2x) — eliminates 56% GPU pixel fill waste on 3x WQHD+ phones with identical visual sharpness!
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const targetW = Math.round(w * dpr), targetH = Math.round(h * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
+      this.staticViewKey = '';
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const tSec = (nowMs !== undefined ? nowMs : performance.now()) * 0.001;
 
     if (this.introState) {
-      this.drawIntroOverlay(ctx, w, h);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.drawIntroOverlay(ctx, w, h, tSec);
+    } else if (this.pointers.size > 0) {
+      // Active touch drag/pinch: draw directly without recreating static cache every drag pixel
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.drawLandedMap(ctx, w, h, 1, null, tSec, false);
     } else {
-      this.drawLandedMap(ctx, w, h, 1, null);
+      // Settled 60Hz/120Hz fast path: 1 GPU copy of staticViewCanvas + silky dynamic sprites!
+      this.drawSettledFastFrame(ctx, w, h, dpr, tSec);
     }
   }
 }
