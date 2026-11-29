@@ -38,15 +38,16 @@ main nav button {padding-inline:7px;min-width:0}
   font-size:12px;letter-spacing:-.02em;pointer-events:none;
 }
 .flight-badge[hidden] {display:none!important}
-.map-tools {position:absolute;right:8px;bottom:8px;display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
-.map-tools button {color:#243c30;background:#f7faee;border:1px solid #698372;min-height:36px;padding:5px 9px;font-size:12.5px}
+.map-tools {position:absolute;right:8px;bottom:8px;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.map-tools button {color:#243c30;background:#f7faee;border:1px solid #698372;min-height:34px;padding:4px 8px;font-size:12px}
 .map-tools button.intro-btn {background:linear-gradient(135deg,#2d4d3e,#1f3830);color:#fff9e6;border-color:#d9c48c;font-weight:650}
-.map-tools button.stamp-on {background:#f6ecd2;color:#3a2d1b;border-color:#b79862;font-weight:650}
-#zoomIn,#zoomOut {font-size:17px;min-width:36px}
+.map-tools button.stamp-on,.map-tools button.mode-on {background:#f6ecd2;color:#3a2d1b;border-color:#b79862;font-weight:650}
+#zoomIn,#zoomOut {font-size:17px;min-width:34px}
 .map-note {display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 12px;font-size:12px}
 .map-note small {flex-basis:100%;font-size:11px}
 .trail-key::before,.route-key::before {content:"";display:inline-block;width:14px;height:3px;margin:0 6px 3px 0;background:#87b092}
 .route-key::before {background:#ec936d}
+.raw-key::before {content:"";display:inline-block;width:14px;height:0;border-top:2px dashed #b9c9de;margin:0 6px 3px 0}
 .history-list {display:grid;gap:8px;margin-bottom:12px}
 .history-entry {display:grid;gap:6px;justify-items:start;text-align:left;background:#233e41da;color:#fffdf4;border:1px solid #ffffff55}
 .history-entry span {font-size:13px}

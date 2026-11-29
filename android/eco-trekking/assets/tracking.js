@@ -275,21 +275,33 @@ function startEcho() {
 }
 
 function mapShell(item, isHistoryView = false) {
-  const baseLabel = item?.kind === 'village' ? '동화 구역 풍경' : '등산로';
+  const baseLabel = item?.kind === 'village' ? '3D 동화 구역' : '3D 등산로';
   return '<section class="map-card" aria-label="경로 지도"><div class="map-frame">' +
     '<div class="flight-badge" id="flightBadge" hidden></div>' +
     '<canvas aria-label="지도와 기록 경로"></canvas><div class="map-tools" aria-label="지도 조작">' +
-    (isHistoryView ? '<button id="replayIntro" class="intro-btn">지구본 비행</button><button id="toggleStamps" class="stamp-on">기억 스탬프</button>' : '') +
+    (isHistoryView ? '<button id="replayIntro" class="intro-btn">지구본 비행</button>' : '') +
+    '<button id="toggle3D" class="mode-on">3D 뷰</button>' +
+    '<button id="toggleSnap" class="mode-on">GPS 보정</button>' +
+    (isHistoryView ? '<button id="toggleStamps" class="stamp-on">스탬프</button>' : '') +
     '<button id="zoomIn" aria-label="확대">+</button><button id="zoomOut" aria-label="축소">−</button>' +
     (!isHistoryView ? '<button id="fitMountain">전체</button>' : '') +
-    '<button id="fitRoute">기록 경로</button></div></div>' +
-    '<div class="map-note"><span class="trail-key">' + baseLabel + '</span><span class="route-key">꽃길 경로 · 피크 금빛</span>' +
+    '<button id="fitRoute">' + (isHistoryView ? '맞춤' : '기록 경로') + '</button></div></div>' +
+    '<div class="map-note"><span class="trail-key">' + baseLabel + '</span>' +
+    '<span class="route-key">도로 보정 꽃길</span><span class="raw-key">원본 GPS 점선</span>' +
     '<small id="mapSource"></small></div></section>';
 }
 
 function attachMap(item, autoFitRoute = false) {
   const canvas = panel.querySelector('canvas');
-  mapView = new TrekkingMap(canvas, panel.querySelector('#mapSource'), panel.querySelector('#flightBadge'));
+  const relaySummary = panel.querySelector('#historySummary');
+  mapView = new TrekkingMap(canvas, panel.querySelector('#mapSource'), panel.querySelector('#flightBadge'), info => {
+    if (!relaySummary || !selected) return;
+    const rawKm = formatDistance(info.rawMeters || selected.meters);
+    const snapKm = formatDistance(info.meters || selected.meters);
+    relaySummary.textContent = info.snapped
+      ? selected.mountain + ' · 도로 보정 ' + snapKm + ' (원본 GPS ' + rawKm + ') · ' + selected.points + '개 위치'
+      : selected.mountain + ' · 원본 GPS ' + rawKm + ' (보정 해제) · ' + selected.points + '개 위치';
+  });
   mapView.autoFitPending = autoFitRoute;
   mapView.recordMeta = selected || active;
   mapView.select(item);
@@ -297,10 +309,30 @@ function attachMap(item, autoFitRoute = false) {
 
   const replayBtn = panel.querySelector('#replayIntro');
   if (replayBtn) replayBtn.onclick = () => mapView.playIntro(true);
+
+  const btn3D = panel.querySelector('#toggle3D');
+  if (btn3D) {
+    btn3D.onclick = () => {
+      const on = mapView.toggle3D();
+      btn3D.textContent = on ? '3D 뷰' : '2D 평면';
+      btn3D.classList.toggle('mode-on', on);
+    };
+  }
+
+  const snapBtn = panel.querySelector('#toggleSnap');
+  if (snapBtn) {
+    snapBtn.onclick = () => {
+      const on = mapView.toggleGpsSnap();
+      snapBtn.textContent = on ? 'GPS 보정' : '원본 GPS';
+      snapBtn.classList.toggle('mode-on', on);
+    };
+  }
+
   const stampBtn = panel.querySelector('#toggleStamps');
   if (stampBtn) {
     stampBtn.onclick = () => {
       mapView.showStamps = !mapView.showStamps;
+      mapView.staticViewKey = '';
       stampBtn.classList.toggle('stamp-on', mapView.showStamps);
       mapView.draw();
     };
@@ -324,9 +356,9 @@ function showMap() {
   attachMap(mountain, false);
   const updateCount = () => {
     panel.querySelector('#visitCount').textContent = mountain.kind === 'village'
-      ? 'Google Maps 구역 연동 · 동화 속 마을 풍경 & 발걸음 수채화 번짐'
-      : '2025년 국립공원 탐방객 ' + mountain.visits.toLocaleString('ko-KR') + '명 · 오프라인 등산로';
-    panel.querySelector('.trail-key').textContent = mountain.kind === 'village' ? '동화 구역 풍경' : '등산로';
+      ? 'Google Maps 구역 연동 · 3D 동화 마을 풍경 & 도로 벡터 GPS 보정'
+      : '2025년 국립공원 탐방객 ' + mountain.visits.toLocaleString('ko-KR') + '명 · 3D 오프라인 등산로';
+    panel.querySelector('.trail-key').textContent = mountain.kind === 'village' ? '3D 동화 구역' : '3D 등산로';
   };
   updateCount();
   bindMountain(() => { mapView.select(mountain); updateCount(); });
@@ -395,13 +427,13 @@ function showHistory() {
   if (selected) {
     const targetMtn = mountains.find(item => item.name === selected.mountain) || mountains[0];
     panel.innerHTML = '<h1>산행 경로</h1><button class="mountain-link" id="toHistory">기록 목록</button>' +
-      '<p class="relay">' + selected.mountain + ' · ' + formatDistance(selected.meters) + ' · ' +
+      '<p class="relay" id="historySummary">' + selected.mountain + ' · ' + formatDistance(selected.meters) + ' · ' +
       selected.points + '개 위치</p>' + mapShell(targetMtn, true);
     attachMap(targetMtn, true);
     panel.querySelector('#toHistory').onclick = () => { selected = null; playIntroNext = false; show(); };
     return;
   }
-  panel.innerHTML = '<h1>기록</h1><p class="relay">기록을 선택하면 지구본 하강 후 동화 마을 풍경과 꽃길이 피어납니다.</p>' +
+  panel.innerHTML = '<h1>기록</h1><p class="relay">기록을 선택하면 지구본 하강 후 도로 벡터 GPS 보정과 3D 동화 디오라마가 펼쳐집니다.</p>' +
     '<section id="historyList" class="history-list"></section>';
   const list = panel.querySelector('#historyList');
   if (!history.length) {
