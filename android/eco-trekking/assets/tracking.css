@@ -53,6 +53,7 @@ main nav button {padding-inline:7px;min-width:0}
 .history-entry span {font-size:13px}
 .header-lead {display:flex;align-items:center;gap:8px;min-width:0}
 .header-actions {display:flex;align-items:center;gap:6px}
+#leave[hidden] {display:none!important}
 main #backNav {
   background:#233e41dc;color:#fffdf4;border:1px solid #ffffff55;
   font-size:14px;padding:7px 12px;border-radius:10px;font-weight:600;line-height:1.1;
