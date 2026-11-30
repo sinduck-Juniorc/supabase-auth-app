@@ -85,6 +85,8 @@ public final class TrekkingActivity extends Activity {
     private WebMessagePort port;
     private JSONObject pending;
     private boolean receiving;
+    private Object backInvokedCallback;
+    private long lastFallbackBackMs;
     private final BroadcastReceiver observer = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             snapshot();
@@ -115,6 +117,9 @@ public final class TrekkingActivity extends Activity {
         });
         setContentView(web);
         getWindow().getDecorView().setOnApplyWindowInsetsListener(this::applyInsets);
+        if (Build.VERSION.SDK_INT >= 33) {
+            backInvokedCallback = Api33Back.register(this, this::requestSystemBack);
+        }
         if (TrackingService.current == null) {
             try { store.recover(); }
             catch (RuntimeException error) { Log.e("EcoTrekking", "Unable to recover hike database", error); }
@@ -304,10 +309,59 @@ public final class TrekkingActivity extends Activity {
     }
 
     @Override public void onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33 && backInvokedCallback != null) {
+            Api33Back.unregister(this, backInvokedCallback);
+            backInvokedCallback = null;
+        }
         if (port != null) port.close();
         web.destroy();
         store.close();
         super.onDestroy();
+    }
+
+    @Override @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        requestSystemBack();
+    }
+
+    private void requestSystemBack() {
+        if (port != null) {
+            try {
+                send(new JSONObject().put("kind", "back"));
+                return;
+            } catch (JSONException ignored) { }
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastFallbackBackMs < 2000) {
+            finishOrBackground();
+        } else {
+            lastFallbackBackMs = now;
+        }
+    }
+
+    private void finishOrBackground() {
+        if (TrackingService.activeStartedAt != 0
+                || (TrackingService.current != null && TrackingService.current.groupState() != null)) {
+            moveTaskToBack(true);
+        } else {
+            finish();
+        }
+    }
+
+    private static final class Api33Back {
+        static Object register(Activity activity, Runnable action) {
+            android.window.OnBackInvokedCallback cb = action::run;
+            activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+            return cb;
+        }
+
+        static void unregister(Activity activity, Object cb) {
+            if (cb instanceof android.window.OnBackInvokedCallback) {
+                activity.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                        (android.window.OnBackInvokedCallback) cb);
+            }
+        }
     }
 
     private void handle(String raw) {
@@ -335,6 +389,7 @@ public final class TrekkingActivity extends Activity {
                     else requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, BLUETOOTH);
                     break;
                 case "bluetoothSettings": startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); break;
+                case "closeApp": runOnUiThread(this::finishOrBackground); break;
                 default: break;
             }
         } catch (JSONException | RuntimeException error) {

@@ -51,6 +51,13 @@ main nav button {padding-inline:7px;min-width:0}
 .history-list {display:grid;gap:8px;margin-bottom:12px}
 .history-entry {display:grid;gap:6px;justify-items:start;text-align:left;background:#233e41da;color:#fffdf4;border:1px solid #ffffff55}
 .history-entry span {font-size:13px}
+.header-lead {display:flex;align-items:center;gap:8px;min-width:0}
+main #backNav {
+  background:#233e41dc;color:#fffdf4;border:1px solid #ffffff55;
+  font-size:14px;padding:7px 12px;border-radius:10px;font-weight:600;line-height:1.1;
+}
+body.departed #backNav {display:none!important}
+.farewell-actions {display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 body.departed #panel button,
 .history-list > button:not(.history-entry) {
   background:#233e41dc;color:#fffdf4;border:1px solid #ffffff55;
