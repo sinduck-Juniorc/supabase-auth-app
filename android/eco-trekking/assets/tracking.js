@@ -443,8 +443,13 @@ function canStepBackInUi() {
 }
 
 function updateBackButton() {
-  if (!backNav) return;
-  backNav.hidden = !canStepBackInUi();
+  const showBack = canStepBackInUi();
+  const bar = document.getElementById('backBar');
+  if (bar) bar.hidden = !showBack;
+  if (backNav) {
+    backNav.hidden = !showBack;
+    if (showBack) backNav.textContent = (tab === 3 && selected) ? '← 기록 목록' : '← 뒤로';
+  }
 }
 
 function navigateBack(fromSystem = false) {
@@ -852,11 +857,10 @@ function showDevices(data) {
 function showHistory() {
   if (selected) {
     const targetMtn = mountains.find(item => item.name === selected.mountain) || mountains[0];
-    panel.innerHTML = '<h1>산행 경로</h1><button class="mountain-link" id="toHistory">← 기록 목록</button>' +
+    panel.innerHTML = '<h1>산행 경로</h1>' +
       '<p class="relay" id="historySummary">' + selected.mountain + ' · ' + formatDistance(selected.meters) + ' · ' +
       selected.points + '개 위치</p>' + mapShell(targetMtn, true);
     attachMap(targetMtn, true);
-    panel.querySelector('#toHistory').onclick = () => { selected = null; playIntroNext = false; show(); };
     return;
   }
   const cloudBar = cloud.loggedIn
