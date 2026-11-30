@@ -1,6 +1,7 @@
 const panel = document.getElementById('panel');
 const tabs = document.getElementById('tabs');
 const notice = document.getElementById('notice');
+const backNav = document.getElementById('backNav');
 const names = ['산행', '지도', '동행', '기록'];
 let tab = 0;
 let hike = false;
@@ -22,6 +23,11 @@ let hasMore = false;
 let selected = null;
 let waitingForFarewell = null;
 let playIntroNext = false;
+let prevTabFromLink = null;
+let lastHomeBackAt = 0;
+let homeBackTimer = 0;
+
+if (backNav) backNav.onclick = () => navigateBack(false);
 
 function send(kind, fields = {}) {
   if (!bridge) {
@@ -89,7 +95,79 @@ function receive(data) {
       }
       break;
     case 'devices': showDevices(data); break;
+    case 'back': navigateBack(true); break;
   }
+}
+
+function canStepBackInUi() {
+  if (document.body.classList.contains('departed')) return false;
+  if (tab === 3 && selected) return true;
+  const joinDetails = panel.querySelector('#joinDetails');
+  if (tab === 2 && joinDetails && !joinDetails.hidden) return true;
+  return tab !== 0;
+}
+
+function updateBackButton() {
+  if (!backNav) return;
+  backNav.hidden = !canStepBackInUi();
+}
+
+function navigateBack(fromSystem = false) {
+  const exitDialog = document.getElementById('exitAsk');
+  if (exitDialog?.open) {
+    exitDialog.close('cancel');
+    return true;
+  }
+  if (document.body.classList.contains('departed')) {
+    if (lastWalk || !fromSystem) {
+      if (typeof returnHome === 'function') returnHome();
+      return true;
+    }
+    send('closeApp');
+    return true;
+  }
+  if (tab === 3 && selected) {
+    selected = null;
+    playIntroNext = false;
+    show();
+    return true;
+  }
+  if (tab === 2) {
+    const joinDetails = panel.querySelector('#joinDetails');
+    if (joinDetails && !joinDetails.hidden) {
+      joinDetails.hidden = true;
+      updateStatus();
+      updateBackButton();
+      return true;
+    }
+  }
+  if (tab !== 0) {
+    const dest = (tab === 1 && prevTabFromLink === 2 && group) ? 2 : 0;
+    prevTabFromLink = null;
+    chooseTab(dest);
+    return true;
+  }
+  if (fromSystem) {
+    const now = performance.now();
+    if (now - lastHomeBackAt < 2000) {
+      lastHomeBackAt = 0;
+      clearTimeout(homeBackTimer);
+      updateStatus();
+      send('closeApp');
+    } else {
+      lastHomeBackAt = now;
+      const msg = (hike || group)
+        ? '기록 진행 중이에요. 한 번 더 누르면 기록을 유지한 채 화면만 닫습니다.'
+        : '뒤로 가기를 한 번 더 누르면 앱을 닫습니다.';
+      updateStatus(msg);
+      clearTimeout(homeBackTimer);
+      homeBackTimer = setTimeout(() => {
+        if (notice.textContent === msg) updateStatus();
+      }, 2200);
+    }
+    return true;
+  }
+  return false;
 }
 
 function applyState(data) {
@@ -166,6 +244,8 @@ function requestRoute() {
 function chooseTab(index) {
   selected = null;
   playIntroNext = false;
+  lastHomeBackAt = 0;
+  if (index !== 1) prevTabFromLink = null;
   tab = index;
   show();
   if (tab === 3) send('history');
@@ -189,6 +269,7 @@ function show() {
   if (tab === 2) showGroup();
   if (tab === 3) showHistory();
   lockActions();
+  updateBackButton();
 }
 
 function mountainLabel(item, rank) {
@@ -380,7 +461,7 @@ function showGroup() {
       if (send('beginGroup')) { pending = 'begin'; lockActions(); }
     };
     const sharedMap = panel.querySelector('#sharedMap');
-    if (sharedMap) sharedMap.onclick = () => chooseTab(1);
+    if (sharedMap) sharedMap.onclick = () => { prevTabFromLink = 2; chooseTab(1); };
     panel.querySelector('#endTogether').onclick = () => finishHike();
   } else if (hike) {
     panel.innerHTML = '<h1>동행</h1><article>진행 중인 기록을 종료한 뒤 동행을 시작할 수 있어요.</article>';
@@ -420,13 +501,14 @@ function showDevices(data) {
   select.replaceChildren(...data.devices.map(device => new Option(device.name, device.address)));
   details.hidden = false;
   updateStatus();
+  updateBackButton();
   select.focus();
 }
 
 function showHistory() {
   if (selected) {
     const targetMtn = mountains.find(item => item.name === selected.mountain) || mountains[0];
-    panel.innerHTML = '<h1>산행 경로</h1><button class="mountain-link" id="toHistory">기록 목록</button>' +
+    panel.innerHTML = '<h1>산행 경로</h1><button class="mountain-link" id="toHistory">← 기록 목록</button>' +
       '<p class="relay" id="historySummary">' + selected.mountain + ' · ' + formatDistance(selected.meters) + ' · ' +
       selected.points + '개 위치</p>' + mapShell(targetMtn, true);
     attachMap(targetMtn, true);
