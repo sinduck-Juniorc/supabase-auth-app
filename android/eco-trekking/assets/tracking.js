@@ -161,6 +161,7 @@ function updateCloudChip() {
     accountBtn.textContent = '계정 · 복구';
     accountBtn.classList.remove('cloud-on');
   }
+  requestAnimationFrame(alignBackButton);
 }
 
 function openAccountModal(initialMode) {
@@ -442,6 +443,18 @@ function canStepBackInUi() {
   return tab !== 0;
 }
 
+function alignBackButton() {
+  const bar = document.getElementById('backBar');
+  const acc = document.getElementById('accountBtn');
+  if (!bar || !acc || bar.hidden) return;
+  const barRect = bar.getBoundingClientRect();
+  const accRect = acc.getBoundingClientRect();
+  const rightOffset = Math.max(0, Math.round(barRect.right - accRect.right));
+  bar.style.paddingRight = rightOffset + 'px';
+}
+
+window.addEventListener('resize', alignBackButton);
+
 function updateBackButton() {
   const showBack = canStepBackInUi();
   const bar = document.getElementById('backBar');
@@ -450,6 +463,7 @@ function updateBackButton() {
     backNav.hidden = !showBack;
     if (showBack) backNav.textContent = (tab === 3 && selected) ? '← 기록 목록' : '← 뒤로';
   }
+  if (showBack) requestAnimationFrame(alignBackButton);
 }
 
 function navigateBack(fromSystem = false) {
