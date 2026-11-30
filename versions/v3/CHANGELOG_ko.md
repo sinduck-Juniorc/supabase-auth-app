@@ -1,5 +1,18 @@
 # 에코 트레킹 변경 및 검증 이력
 
+## 2026-11-30 · EcoTrekking 0.3.0 Supabase 회원가입·로그인, 기기 변경 자동 복구 및 절전 방지 구축
+
+- **Supabase 클라우드 백업 스키마 및 RLS 보안 격리 (`public.eco_hikes`, `public.eco_user_sync_state`, `public.eco_keepalive`)**:
+  - 절전 상태였던 서울 리전 Supabase 프로젝트를 재가동하고, 사용자 본인(`(select auth.uid()) = user_id`)만 자신의 산책·등산 기록을 읽고 쓸 수 있는 RLS 정책과 복합 인덱스(`(user_id, started_ms desc)`)를 적용했다(`security` 어드바이저 경고 `0건` 및 비인증 접근 `HTTP 401` 차단 검증 완료).
+  - 무료 한도(`500 MB`) 효율 극대화를 위해 경로 좌표 배열을 단일 `jsonb` 컬럼으로 압축 저장하여 약 5만 건 이상의 기록을 추가 비용 없이 보관할 수 있도록 구성했다.
+- **안드로이드 회원가입·로그인 및 새 휴대폰 기록 자동 복구 (`CloudSyncManager.java`, `HikeStore.java` v2, `tracking.js`)**:
+  - 로컬 `hikes.db`를 스키마 버전 2(`client_uid`, `synced`, WAL 모드, 프로세스 단일 인스턴스)로 무손실 마이그레이션하여, 기존 `0.1.0`~`0.2.5`에서 기록된 산책들도 로그인 즉시 클라우드에 자동 업로드되도록 구현했다.
+  - 새 휴대폰에서 동일 계정으로 로그인하면 클라우드의 모든 산책·등산 기록과 상세 GPS 경로를 중복 없이 즉시 복원하며, 보행 중에는 기존과 동일하게 오프라인 상태를 유지하다가 기록 종료 직후에만 백그라운드로 자동 백업한다.
+- **무료 서버 7일 절전 방지 자동 스케줄러 (`CloudKeepAliveJobService.java`, `CloudSyncManager.java`)**:
+  - 단말기 내부에 재부팅 후에도 유지되는 3일 주기 `JobScheduler` 작업(`CloudKeepAliveJobService`)을 등록해, 앱을 직접 열지 않는 주간에도 미백업 기록 동기화 및 읽기 전용 `eco_keepalive` 1행 조회로 외부 REST/DB 활성 상태를 자동 유지하도록 했다.
+- **빌드 및 배포**:
+  - 동일 서명 키(`SHA-1: 30:32:2C:...`)로 `EcoTrekking-0.3.0.apk`(`versionCode=8`, SHA-256 `54DD1E75E0086514B20295E04F4AB6E79DD0D057D48B214A20F97D91C6ABA5D2`)를 빌드하여 구글 드라이브에 배포했다.
+
 ## 2026-11-30 · EcoTrekking 0.2.5 상단 뒤로 가기 버튼 및 안드로이드 시스템 뒤로 가기 내비게이션 구현
 
 - **화면 내 `← 뒤로` 버튼 및 단계별 화면 복귀 (`index.html`, `tracking.js`, `tracking.css`)**:

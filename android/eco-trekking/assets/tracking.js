@@ -2,6 +2,8 @@ const panel = document.getElementById('panel');
 const tabs = document.getElementById('tabs');
 const notice = document.getElementById('notice');
 const backNav = document.getElementById('backNav');
+const accountBtn = document.getElementById('accountBtn');
+const accountModal = document.getElementById('accountModal');
 const names = ['산행', '지도', '동행', '기록'];
 let tab = 0;
 let hike = false;
@@ -26,8 +28,18 @@ let playIntroNext = false;
 let prevTabFromLink = null;
 let lastHomeBackAt = 0;
 let homeBackTimer = 0;
+let cloud = {configured: false, loggedIn: false, email: '', totalLocal: 0, syncedLocal: 0, lastSyncMs: 0, lastSyncNote: ''};
+let authMode = 'login';
+let authBusy = false;
+let authBanner = null;
+let draftEmail = '';
+
+function escapeHtml(text) {
+  return String(text || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
 
 if (backNav) backNav.onclick = () => navigateBack(false);
+if (accountBtn) accountBtn.onclick = () => openAccountModal();
 
 function send(kind, fields = {}) {
   if (!bridge) {
@@ -95,8 +107,137 @@ function receive(data) {
       }
       break;
     case 'devices': showDevices(data); break;
+    case 'authResult': applyAuthResult(data); break;
     case 'back': navigateBack(true); break;
   }
+}
+
+function updateCloudChip() {
+  if (!accountBtn) return;
+  if (cloud.loggedIn) {
+    accountBtn.textContent = '☁ 백업됨';
+    accountBtn.classList.add('cloud-on');
+  } else {
+    accountBtn.textContent = '계정 · 복구';
+    accountBtn.classList.remove('cloud-on');
+  }
+}
+
+function openAccountModal(initialMode) {
+  if (!accountModal) return;
+  if (initialMode) authMode = initialMode;
+  authBanner = null;
+  renderAccountModal();
+  if (!accountModal.open) accountModal.showModal();
+}
+
+function renderAccountModal() {
+  if (!accountModal) return;
+  const fbHtml = authBanner
+    ? '<div class="auth-feedback ' + (authBanner.ok ? 'ok' : 'err') + '">' + escapeHtml(authBanner.text) + '</div>'
+    : '';
+  if (cloud.loggedIn) {
+    const syncTimeText = cloud.lastSyncMs
+      ? new Date(cloud.lastSyncMs).toLocaleString('ko-KR', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'})
+      : '방금';
+    accountModal.innerHTML =
+      '<h2 id="accountTitle">☁ 클라우드 자동 백업 켜짐</h2>' +
+      '<p><b>' + escapeHtml(cloud.email) + '</b> 계정으로 연결되어 있습니다.<br>' +
+      '휴대폰을 바꾸더라도 이 계정으로 로그인하면 내 모든 산책·등산 기록이 자동으로 복구됩니다.</p>' +
+      '<div class="auth-feedback ok">백업 상태: 이 기기 기록 <b>' + (cloud.totalLocal || 0) + '건</b> 중 <b>' +
+      (cloud.syncedLocal || 0) + '건</b> 보관됨 · 최근 확인 ' + escapeHtml(syncTimeText) +
+      '<br><small style="color:#d6efe0">절전 방지(3일 주기 자동 점검) 작동 중</small></div>' +
+      fbHtml +
+      '<div class="cloud-modal-actions">' +
+      '<button type="button" id="modalClose">닫기</button>' +
+      '<button type="button" id="modalSignOut"' + (authBusy ? ' disabled' : '') + '>로그아웃</button>' +
+      '<button type="button" id="modalSyncNow" class="primary"' + (authBusy ? ' disabled' : '') + '>' +
+      (authBusy ? '동기화 중...' : '지금 백업 · 복구') + '</button></div>';
+    accountModal.querySelector('#modalClose').onclick = () => accountModal.close();
+    accountModal.querySelector('#modalSignOut').onclick = () => {
+      authBusy = true;
+      authBanner = null;
+      renderAccountModal();
+      send('authSignOut');
+    };
+    accountModal.querySelector('#modalSyncNow').onclick = () => {
+      authBusy = true;
+      authBanner = null;
+      renderAccountModal();
+      send('cloudSync', {forceAll: true});
+    };
+    return;
+  }
+
+  const isSignup = authMode === 'signup';
+  accountModal.innerHTML =
+    '<h2 id="accountTitle">클라우드 계정 · 기록 복구</h2>' +
+    '<div class="auth-tabs" role="tablist">' +
+    '<button type="button" id="tabLogin" class="' + (!isSignup ? 'active' : '') + '">로그인 · 복구</button>' +
+    '<button type="button" id="tabSignup" class="' + (isSignup ? 'active' : '') + '">새 계정 가입</button></div>' +
+    '<p>' + (isSignup
+      ? '이메일과 비밀번호(6자리 이상)로 간편하게 가입하세요. 가입 후 메일함의 인증(Confirm) 링크를 한 번 누르면 바로 활성화됩니다.'
+      : '로그인하면 현재 휴대폰의 기록은 자동 백업되고, 이전 휴대폰에서 걸었던 기록은 즉시 복구됩니다.') + '</p>' +
+    fbHtml +
+    '<form id="authForm" class="auth-fields">' +
+    '<input id="authEmail" type="email" placeholder="이메일 주소 (예: user@email.com)" autocomplete="email" required value="' + escapeHtml(draftEmail) + '">' +
+    '<input id="authPassword" type="password" placeholder="비밀번호 (6자리 이상)" minlength="6" autocomplete="' + (isSignup ? 'new-password' : 'current-password') + '" required>' +
+    '<div class="cloud-modal-actions">' +
+    '<button type="button" id="modalClose">닫기</button>' +
+    '<button type="submit" class="primary"' + (authBusy ? ' disabled' : '') + '>' +
+    (authBusy ? '처리 중...' : (isSignup ? '회원가입 하기' : '로그인 및 기록 복구')) + '</button>' +
+    '</div></form>';
+
+  accountModal.querySelector('#tabLogin').onclick = () => {
+    draftEmail = accountModal.querySelector('#authEmail')?.value || draftEmail;
+    authMode = 'login';
+    authBanner = null;
+    renderAccountModal();
+  };
+  accountModal.querySelector('#tabSignup').onclick = () => {
+    draftEmail = accountModal.querySelector('#authEmail')?.value || draftEmail;
+    authMode = 'signup';
+    authBanner = null;
+    renderAccountModal();
+  };
+  accountModal.querySelector('#modalClose').onclick = () => accountModal.close();
+  accountModal.querySelector('#authForm').onsubmit = event => {
+    event.preventDefault();
+    if (authBusy) return;
+    const email = accountModal.querySelector('#authEmail').value.trim();
+    const password = accountModal.querySelector('#authPassword').value;
+    draftEmail = email;
+    if (!email || password.length < 6) {
+      authBanner = {ok: false, text: '올바른 이메일과 6자리 이상의 비밀번호를 입력해 주세요.'};
+      renderAccountModal();
+      return;
+    }
+    authBusy = true;
+    authBanner = null;
+    renderAccountModal();
+    if (!send(isSignup ? 'authSignUp' : 'authSignIn', {email, password})) {
+      authBusy = false;
+      renderAccountModal();
+    }
+  };
+}
+
+function applyAuthResult(data) {
+  authBusy = false;
+  if (data.cloud) cloud = data.cloud;
+  updateCloudChip();
+  if (data.needsEmailConfirm) {
+    authMode = 'login';
+    draftEmail = data.email || draftEmail;
+    authBanner = {ok: true, text: data.message};
+    if (accountModal?.open) renderAccountModal();
+    return;
+  }
+  authBanner = data.message ? {ok: Boolean(data.ok), text: data.message} : null;
+  if (accountModal?.open) renderAccountModal();
+  if (data.ok && data.message) updateStatus(data.message);
+  if (data.reloadHistory || tab === 3) send('history');
+  else if (tab === 3 && !selected) show();
 }
 
 function canStepBackInUi() {
@@ -113,6 +254,10 @@ function updateBackButton() {
 }
 
 function navigateBack(fromSystem = false) {
+  if (accountModal?.open) {
+    accountModal.close();
+    return true;
+  }
   const exitDialog = document.getElementById('exitAsk');
   if (exitDialog?.open) {
     exitDialog.close('cancel');
@@ -171,6 +316,10 @@ function navigateBack(fromSystem = false) {
 }
 
 function applyState(data) {
+  if (data.cloud) {
+    cloud = data.cloud;
+    updateCloudChip();
+  }
   if (Array.isArray(data.lastCenter) && data.lastCenter.length === 2) {
     mountains[0].center = [Number(data.lastCenter[0]), Number(data.lastCenter[1])];
   }
@@ -515,11 +664,28 @@ function showHistory() {
     panel.querySelector('#toHistory').onclick = () => { selected = null; playIntroNext = false; show(); };
     return;
   }
+  const cloudBar = cloud.loggedIn
+    ? '<div class="cloud-banner"><span>☁ <b>' + escapeHtml(cloud.email) + '</b> · 클라우드 백업 <b>' +
+      (cloud.syncedLocal || 0) + '/' + (cloud.totalLocal || history.length) + '건</b> · 절전방지 작동 중</span>' +
+      '<button type="button" id="syncNowBtn">지금 동기화</button></div>'
+    : '<div class="cloud-banner"><span>☁ 휴대폰을 바꿔도 기록이 그대로 복구되도록 계정을 연결해 두세요.</span>' +
+      '<button type="button" id="loginFromHistoryBtn">로그인 · 복구</button></div>';
   panel.innerHTML = '<h1>기록</h1><p class="relay">기록을 선택하면 지구본 하강 후 도로 벡터 GPS 보정과 3D 동화 디오라마가 펼쳐집니다.</p>' +
-    '<section id="historyList" class="history-list"></section>';
+    cloudBar + '<section id="historyList" class="history-list"></section>';
+  const syncNowBtn = panel.querySelector('#syncNowBtn');
+  if (syncNowBtn) {
+    syncNowBtn.onclick = () => {
+      syncNowBtn.disabled = true;
+      syncNowBtn.textContent = '동기화 중...';
+      send('cloudSync', {forceAll: true});
+    };
+  }
+  const loginBtn = panel.querySelector('#loginFromHistoryBtn');
+  if (loginBtn) loginBtn.onclick = () => openAccountModal('login');
   const list = panel.querySelector('#historyList');
   if (!history.length) {
-    list.innerHTML = '<article>아직 완료한 기록이 없습니다.</article>';
+    list.innerHTML = '<article>아직 완료한 기록이 없습니다.' +
+      (!cloud.loggedIn ? ' 이전 휴대폰에서 기록하셨다면 위의 [로그인 · 복구]를 눌러 불러오세요.' : '') + '</article>';
     return;
   }
   for (const record of history) {
@@ -527,6 +693,12 @@ function showHistory() {
     row.className = 'history-entry';
     const title = document.createElement('b');
     title.textContent = record.mountain + (record.status === 'interrupted' ? ' · 중단됨' : '');
+    if (record.synced) {
+      const badge = document.createElement('small');
+      badge.className = 'sync-pill';
+      badge.textContent = '☁ 백업됨';
+      title.append(badge);
+    }
     const detail = document.createElement('span');
     detail.textContent = new Date(record.started).toLocaleDateString('ko-KR') + ' · ' +
       formatElapsed(record.elapsedMs) + ' · ' + formatDistance(record.meters) + ' · ' + record.points + '개 위치';
