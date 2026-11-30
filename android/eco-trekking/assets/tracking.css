@@ -52,11 +52,61 @@ main nav button {padding-inline:7px;min-width:0}
 .history-entry {display:grid;gap:6px;justify-items:start;text-align:left;background:#233e41da;color:#fffdf4;border:1px solid #ffffff55}
 .history-entry span {font-size:13px}
 .header-lead {display:flex;align-items:center;gap:8px;min-width:0}
+.header-actions {display:flex;align-items:center;gap:6px}
 main #backNav {
   background:#233e41dc;color:#fffdf4;border:1px solid #ffffff55;
   font-size:14px;padding:7px 12px;border-radius:10px;font-weight:600;line-height:1.1;
 }
-body.departed #backNav {display:none!important}
+main #accountBtn {
+  background:#233e41dc;color:#fffdf4;border:1px solid #ffffff55;
+  font-size:13px;padding:7px 11px;border-radius:10px;font-weight:600;line-height:1.1;white-space:nowrap;
+}
+main #accountBtn.cloud-on {
+  background:linear-gradient(135deg,#2a4f42,#1e3b32);border-color:#d9c48c;color:#fff8e0;
+}
+body.departed #backNav,
+body.departed #accountBtn {display:none!important}
+.cloud-dialog {
+  width:min(410px,91vw);border:1px solid #d7c79c88;border-radius:22px;padding:20px;
+  background:#1e3432f6;color:#fffdf4;box-shadow:0 18px 46px #07131199;
+}
+.cloud-dialog h2 {margin:0 0 8px;font-size:20px;letter-spacing:-.04em;color:#fffdf4}
+.cloud-dialog p {margin:6px 0 12px;font-size:13.5px;line-height:1.5;color:#e7efe8}
+.auth-tabs {display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#142524;padding:4px;border-radius:12px;margin-bottom:12px}
+.auth-tabs button {padding:8px;font-size:14px;border:0;border-radius:9px;background:transparent;color:#b8ccc4;font-weight:600}
+.auth-tabs button.active {background:#2f5747;color:#fffdf4}
+.auth-fields {display:grid;gap:10px;margin:10px 0}
+.auth-fields input {
+  width:100%;padding:10px 12px;border-radius:11px;border:1px solid #9ab4a6;
+  background:#f9fcf4;color:#17352b;font-size:15px;
+}
+.auth-feedback {
+  margin:8px 0;padding:9px 11px;border-radius:11px;font-size:13px;line-height:1.45;
+  background:#284542;border:1px solid #ffffff40;color:#fffdf4;
+}
+.auth-feedback.ok {background:#284d3a;border-color:#a5d8b2}
+.auth-feedback.err {background:#522c2c;border-color:#eb9c9c}
+.cloud-modal-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:14px}
+.cloud-modal-actions button {
+  background:#264546;color:#fffdf4;border:1px solid #ffffff55;
+  padding:9px 14px;font-size:14px;border-radius:11px;font-weight:600;
+}
+.cloud-modal-actions button.primary {
+  background:linear-gradient(135deg,#386851,#274d3c);border-color:#e2cd94;color:#fff9e4;
+}
+.cloud-banner {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:11px 14px;margin:8px 0 12px;border-radius:15px;
+  background:#213a3bd9;border:1px solid #ffffff4a;font-size:13px;line-height:1.45;
+}
+.cloud-banner button {
+  background:#2f5947;color:#fff9e6;border:1px solid #d7c38a;
+  padding:6px 12px;font-size:13px;border-radius:10px;font-weight:600;
+}
+.sync-pill {
+  display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;
+  font-size:11px;font-weight:600;background:#2f5646;color:#e9f8ec;border:1px solid #9fd4ae66;
+}
 .farewell-actions {display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 body.departed #panel button,
 .history-list > button:not(.history-entry) {

@@ -47,7 +47,7 @@ public final class TrackingService extends Service implements LocationListener {
 
     @Override public void onCreate() {
         super.onCreate();
-        store = new HikeStore(this);
+        store = HikeStore.get(this);
         locations = getSystemService(LocationManager.class);
         current = this;
     }
@@ -230,7 +230,10 @@ public final class TrackingService extends Service implements LocationListener {
         }
         release();
         try {
-            if (hikeId != 0) store.checkpoint(hikeId, elapsed(), status);
+            if (hikeId != 0) {
+                store.checkpoint(hikeId, elapsed(), status);
+                CloudSyncManager.syncAsync(getApplicationContext(), false, null);
+            }
         } catch (RuntimeException error) {
             Log.e("EcoTrekking", "Unable to close hike", error);
             text = "종료 상태를 저장할 수 없어요. 앱을 다시 열어 기록을 확인해 주세요.";

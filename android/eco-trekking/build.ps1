@@ -2,7 +2,8 @@
     [Parameter(Mandatory)][string]$Sdk,
     [Parameter(Mandatory)][string]$Jdk,
     [string]$Output = "$PSScriptRoot/build",
-    [string]$MapsKeyFile = ""
+    [string]$MapsKeyFile = "",
+    [string]$SupabaseConfigFile = ""
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -22,7 +23,7 @@ $unsigned = Join-Path $work 'unsigned.apk'
 $aligned = Join-Path $work 'aligned.apk'
 $signed = Join-Path $work 'signed.apk'
 $key = Join-Path $build 'eco-trekking-debug.keystore'
-$apk = Join-Path $build 'EcoTrekking-0.2.5.apk'
+$apk = Join-Path $build 'EcoTrekking-0.3.0.apk'
 
 function Run([string]$executable, [string[]]$arguments) {
     & $executable @arguments
@@ -44,6 +45,16 @@ try {
         }
     } else {
         Write-Warning 'No local Maps API key file found; APK will run in offline watercolor fallback mode.'
+    }
+
+    $sbCandidates = @(@($SupabaseConfigFile, $env:ECO_SUPABASE_CONFIG_FILE, "$HOME/Desktop/api key 매우 즁요/supabase-config.json") |
+        Where-Object { $_ -and (Test-Path -LiteralPath $_) })
+    if ($sbCandidates.Count -gt 0) {
+        $resolvedSbFile = (Resolve-Path -LiteralPath $sbCandidates[0]).Path
+        Copy-Item -LiteralPath $resolvedSbFile -Destination (Join-Path $stagedAssets 'supabase-config.json') -Force
+        Write-Output 'Packaged local Supabase cloud config into transient APK assets (untracked).'
+    } else {
+        Write-Warning 'No local supabase-config.json found; APK will run in local-only storage mode.'
     }
 
     $sources = @(Get-ChildItem -LiteralPath "$PSScriptRoot/src" -Filter '*.java' -File -Recurse | ForEach-Object FullName)

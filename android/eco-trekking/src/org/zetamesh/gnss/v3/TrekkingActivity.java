@@ -95,7 +95,8 @@ public final class TrekkingActivity extends Activity {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        store = new HikeStore(this);
+        store = HikeStore.get(this);
+        CloudKeepAliveJobService.ensureScheduled(this);
         web = new WebView(this);
         web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         web.getSettings().setJavaScriptEnabled(true);
@@ -139,7 +140,7 @@ public final class TrekkingActivity extends Activity {
         String path = uri.getPath();
         if ("https".equals(uri.getScheme()) && "ecotrekking.appassets.androidplatform.net".equals(uri.getAuthority())
                 && path != null && path.matches("/[a-z0-9.-]+")) {
-            if ("/gmap-key.txt".equals(path)) return blocked();
+            if ("/gmap-key.txt".equals(path) || "/supabase-config.json".equals(path)) return blocked();
             if ("/staticmap.png".equals(path)) return serveStaticMap(uri);
             String mime;
             if (path.endsWith(".html")) mime = "text/html";
@@ -300,6 +301,7 @@ public final class TrekkingActivity extends Activity {
         else registerReceiver(observer, filter);
         receiving = true;
         snapshot();
+        CloudSyncManager.syncIfStaleOnLaunch(this);
     }
 
     @Override public void onStop() {
@@ -365,7 +367,7 @@ public final class TrekkingActivity extends Activity {
     }
 
     private void handle(String raw) {
-        if (raw == null || raw.length() > 1024) return;
+        if (raw == null || raw.length() > 2048) return;
         try {
             JSONObject request = new JSONObject(raw);
             switch (request.optString("kind")) {
@@ -389,6 +391,21 @@ public final class TrekkingActivity extends Activity {
                     else requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, BLUETOOTH);
                     break;
                 case "bluetoothSettings": startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); break;
+                case "authSignUp":
+                    CloudSyncManager.signUp(this, request.optString("email"), request.optString("password"),
+                            payload -> runOnUiThread(() -> send(payload)));
+                    break;
+                case "authSignIn":
+                    CloudSyncManager.signIn(this, request.optString("email"), request.optString("password"),
+                            payload -> runOnUiThread(() -> send(payload)));
+                    break;
+                case "authSignOut":
+                    CloudSyncManager.signOut(this, payload -> runOnUiThread(() -> send(payload)));
+                    break;
+                case "cloudSync":
+                    CloudSyncManager.syncAsync(this, request.optBoolean("forceAll", false),
+                            payload -> runOnUiThread(() -> send(payload)));
+                    break;
                 case "closeApp": runOnUiThread(this::finishOrBackground); break;
                 default: break;
             }
@@ -410,6 +427,7 @@ public final class TrekkingActivity extends Activity {
                     .put("active", active == null ? JSONObject.NULL : active)
                     .put("group", service == null ? JSONObject.NULL : service.groupState())
                     .put("lastCenter", lastCenter == null ? JSONObject.NULL : lastCenter)
+                    .put("cloud", CloudSyncManager.currentCloudState(this))
                     .put("message", TrackingService.message));
         } catch (JSONException | RuntimeException error) {
             Log.e("EcoTrekking", "Unable to read activity", error);
