@@ -54,9 +54,10 @@ main nav button {padding-inline:7px;min-width:0}
 .header-lead {display:flex;align-items:center;gap:8px;min-width:0}
 .header-actions {display:flex;align-items:center;gap:6px}
 #leave[hidden] {display:none!important}
+.sub-back-bar {display:flex;justify-content:flex-end;margin-top:4px}
 main #backNav {
   background:#233e41dc;color:#fffdf4;border:1px solid #ffffff55;
-  font-size:14px;padding:7px 12px;border-radius:10px;font-weight:600;line-height:1.1;
+  font-size:13.5px;padding:7px 13px;border-radius:10px;font-weight:600;line-height:1.1;
 }
 main #accountBtn,
 main #exitAppBtn {
@@ -66,6 +67,7 @@ main #exitAppBtn {
 main #accountBtn.cloud-on {
   background:linear-gradient(135deg,#2a4f42,#1e3b32);border-color:#d9c48c;color:#fff8e0;
 }
+body.departed .sub-back-bar,
 body.departed #backNav,
 body.departed #accountBtn,
 body.departed #exitAppBtn {display:none!important}
