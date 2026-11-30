@@ -23,7 +23,7 @@ $unsigned = Join-Path $work 'unsigned.apk'
 $aligned = Join-Path $work 'aligned.apk'
 $signed = Join-Path $work 'signed.apk'
 $key = Join-Path $build 'eco-trekking-debug.keystore'
-$apk = Join-Path $build 'EcoTrekking-0.3.1.apk'
+$apk = Join-Path $build 'EcoTrekking-0.3.2.apk'
 
 function Run([string]$executable, [string[]]$arguments) {
     & $executable @arguments

@@ -15,7 +15,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -62,13 +64,16 @@ final class CloudSyncManager {
                 .put("configured", configured)
                 .put("loggedIn", loggedIn)
                 .put("email", loggedIn ? email : "")
+                .put("lastUsedEmail", prefs.getString("last_used_email", email))
+                .put("recoverySaved", prefs.getBoolean("recovery_saved", false))
+                .put("recoveryName", prefs.getString("recovery_name", ""))
                 .put("totalLocal", counts[0])
                 .put("syncedLocal", counts[1])
                 .put("lastSyncMs", prefs.getLong("last_sync_ms", 0L))
                 .put("lastSyncNote", prefs.getString("last_sync_note", ""));
     }
 
-    static void signUp(Context context, String rawEmail, String password, Callback cb) {
+    static void signUp(Context context, String rawEmail, String password, String recName, String recPhone, Callback cb) {
         Context app = context.getApplicationContext();
         IO_EXEC.execute(() -> {
             try {
@@ -81,20 +86,26 @@ final class CloudSyncManager {
                     emit(cb, errorPayload(app, "올바른 이메일 주소와 6자리 이상의 비밀번호를 입력해 주세요."));
                     return;
                 }
+                SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                prefs.edit()
+                        .putString("last_used_email", email)
+                        .putString("pending_rec_name", recName == null ? "" : recName.trim())
+                        .putString("pending_rec_phone", recPhone == null ? "" : recPhone.trim())
+                        .apply();
                 JSONObject body = new JSONObject().put("email", email).put("password", password);
                 HttpResult res = requestJson("POST", cachedUrl + "/auth/v1/signup", null, null, body.toString());
                 if (res.code >= 200 && res.code < 300) {
                     JSONObject json = new JSONObject(res.body);
-                    // Detect duplicate obfuscated signup (identities empty array)
                     JSONObject userObj = json.has("user") && !json.isNull("user") ? json.optJSONObject("user") : json;
                     JSONArray identities = userObj == null ? null : userObj.optJSONArray("identities");
                     if (identities != null && identities.length() == 0) {
-                        emit(cb, errorPayload(app, "이미 가입된 이메일이에요. [로그인] 탭에서 로그인해 주세요."));
+                        emit(cb, errorPayload(app, "이미 가입된 이메일이에요. [로그인 · 복구] 탭에서 로그인해 주세요."));
                         return;
                     }
                     String accessToken = json.optString("access_token", "");
                     if (!accessToken.isEmpty()) {
                         saveSession(app, json);
+                        trySavePendingRecoveryInfo(app);
                         SyncSummary s = performSyncInternal(app, true);
                         notifyServiceChanged(app);
                         emit(cb, okPayload(app, buildSyncMessage("회원가입 및 로그인 완료!", s), false));
@@ -105,7 +116,7 @@ final class CloudSyncManager {
                                 .put("needsEmailConfirm", true)
                                 .put("email", email)
                                 .put("cloud", currentCloudState(app))
-                                .put("message", "인증 메일을 보냈어요! 메일함에서 Confirm(인증) 링크를 누른 뒤(연결 안내 창이 떠도 인증은 완료됩니다) 돌아와 [로그인]을 눌러 주세요."));
+                                .put("message", "인증 메일을 보냈어요! 메일함에서 Confirm(인증) 링크를 누른 뒤(빈 연결 창이 떠도 인증은 완료됩니다) 돌아와 [로그인]을 눌러 주세요."));
                     }
                 } else {
                     emit(cb, errorPayload(app, translateAuthError(res.code, res.body)));
@@ -135,6 +146,7 @@ final class CloudSyncManager {
                 if (res.code >= 200 && res.code < 300) {
                     JSONObject json = new JSONObject(res.body);
                     saveSession(app, json);
+                    trySavePendingRecoveryInfo(app);
                     SyncSummary s = performSyncInternal(app, true);
                     notifyServiceChanged(app);
                     emit(cb, okPayload(app, buildSyncMessage("로그인 완료!", s), true));
@@ -154,16 +166,249 @@ final class CloudSyncManager {
             try {
                 SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
                 String token = prefs.getString("access_token", "");
+                String remembered = prefs.getString("last_used_email", prefs.getString("email", ""));
                 if (ensureConfig(app) && !token.isEmpty()) {
                     try {
                         requestJson("POST", cachedUrl + "/auth/v1/logout", token, null, null);
                     } catch (IOException ignored) { }
                 }
-                prefs.edit().clear().apply();
+                prefs.edit().clear().putString("last_used_email", remembered).apply();
                 notifyServiceChanged(app);
                 emit(cb, okPayload(app, "로그아웃되었어요. 휴대폰 내부의 산책 기록은 그대로 유지됩니다.", false));
             } catch (Exception error) {
                 emitSafeError(app, cb, "로그아웃 처리 중 오류가 발생했어요.");
+            }
+        });
+    }
+
+    static void saveRecoveryInfo(Context context, String rawName, String rawPhone, Callback cb) {
+        Context app = context.getApplicationContext();
+        IO_EXEC.execute(() -> {
+            try {
+                if (!ensureConfig(app)) {
+                    emit(cb, errorPayload(app, "클라우드 설정이 준비되지 않았어요."));
+                    return;
+                }
+                String normName = normalizeName(rawName);
+                String normPhone = normalizePhone(rawPhone);
+                if (normName.isEmpty() || normPhone.length() < 8) {
+                    emit(cb, errorPayload(app, "이름(별명)과 휴대폰 번호(숫자 8자리 이상)를 정확히 입력해 주세요."));
+                    return;
+                }
+                String token = validAccessToken(app);
+                SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                String userId = prefs.getString("user_id", "");
+                String email = prefs.getString("email", "");
+                if (token.isEmpty() || userId.isEmpty() || email.isEmpty()) {
+                    emit(cb, errorPayload(app, "먼저 로그인한 상태에서 등록해 주세요."));
+                    return;
+                }
+                upsertRecoveryLookup(token, userId, email, rawName.trim(), normName, normPhone);
+                prefs.edit()
+                        .putBoolean("recovery_saved", true)
+                        .putString("recovery_name", rawName.trim())
+                        .remove("pending_rec_name")
+                        .remove("pending_rec_phone")
+                        .apply();
+                emit(cb, okPayload(app, "아이디 찾기 정보(" + rawName.trim() + ")가 암호화되어 안전하게 등록되었어요!", false));
+            } catch (Exception error) {
+                Log.w("EcoTrekking", "Save recovery info failed", error);
+                emitSafeError(app, cb, "아이디 찾기 정보를 저장할 수 없어요. 인터넷 연결을 확인해 주세요.");
+            }
+        });
+    }
+
+    static void findAccountId(Context context, String rawName, String rawPhone, Callback cb) {
+        Context app = context.getApplicationContext();
+        IO_EXEC.execute(() -> {
+            try {
+                if (!ensureConfig(app)) {
+                    emit(cb, errorPayload(app, "클라우드 설정이 준비되지 않았어요."));
+                    return;
+                }
+                String normName = normalizeName(rawName);
+                String normPhone = normalizePhone(rawPhone);
+                if (normName.isEmpty() || normPhone.length() < 8) {
+                    emit(cb, errorPayload(app, "가입 시 등록한 이름(별명)과 휴대폰 번호를 입력해 주세요."));
+                    return;
+                }
+                String hash = computeLookupHash(normName, normPhone);
+                JSONObject body = new JSONObject().put("p_lookup_hash", hash);
+                HttpResult res = requestJson("POST", cachedUrl + "/rest/v1/rpc/find_masked_account_emails", null, null, body.toString());
+                if (res.code >= 200 && res.code < 300) {
+                    JSONArray arr = new JSONArray(res.body);
+                    if (arr.length() == 0) {
+                        emit(cb, errorPayload(app, "일치하는 가입 계정을 찾지 못했어요. 이름·전화번호를 확인하거나 로그인 후 [아이디 찾기 정보 등록]을 먼저 설정해 주세요."));
+                        return;
+                    }
+                    StringBuilder found = new StringBuilder();
+                    for (int i = 0; i < arr.length(); i++) {
+                        String m = arr.getJSONObject(i).optString("masked_email", "");
+                        if (!m.isEmpty()) {
+                            if (found.length() > 0) found.append(", ");
+                            found.append(m);
+                        }
+                    }
+                    emit(cb, new JSONObject()
+                            .put("kind", "authResult")
+                            .put("ok", true)
+                            .put("foundEmailHint", found.toString())
+                            .put("cloud", currentCloudState(app))
+                            .put("message", "가입된 이메일 힌트: " + found));
+                } else {
+                    emit(cb, errorPayload(app, "조회 요청을 처리할 수 없어요."));
+                }
+            } catch (Exception error) {
+                Log.w("EcoTrekking", "Find account ID failed", error);
+                emitSafeError(app, cb, "네트워크 연결을 확인해 주세요.");
+            }
+        });
+    }
+
+    static void requestPasswordReset(Context context, String rawEmail, Callback cb) {
+        Context app = context.getApplicationContext();
+        IO_EXEC.execute(() -> {
+            try {
+                if (!ensureConfig(app)) {
+                    emit(cb, errorPayload(app, "클라우드 설정이 준비되지 않았어요."));
+                    return;
+                }
+                String email = rawEmail == null ? "" : rawEmail.trim().toLowerCase(Locale.US);
+                if (!email.contains("@")) {
+                    emit(cb, errorPayload(app, "비밀번호를 재설정할 가입 이메일 주소를 입력해 주세요."));
+                    return;
+                }
+                JSONObject body = new JSONObject().put("email", email);
+                HttpResult res = requestJson("POST", cachedUrl + "/auth/v1/recover?redirect_to=http://localhost:3000", null, null, body.toString());
+                if (res.code >= 200 && res.code < 300) {
+                    emit(cb, new JSONObject()
+                            .put("kind", "authResult")
+                            .put("ok", true)
+                            .put("resetMailSent", true)
+                            .put("email", email)
+                            .put("cloud", currentCloudState(app))
+                            .put("message", "비밀번호 재설정 메일을 보냈어요! PC에서는 메일의 링크를 누르면 바로 변경 창이 열리고, 휴대폰에서는 메일의 버튼 링크(또는 주소창 전체 주소)를 복사해 아래 칸에 붙여넣으면 즉시 변경됩니다."));
+                } else {
+                    emit(cb, errorPayload(app, translateAuthError(res.code, res.body)));
+                }
+            } catch (Exception error) {
+                Log.w("EcoTrekking", "Password reset request failed", error);
+                emitSafeError(app, cb, "네트워크 연결을 확인해 주세요.");
+            }
+        });
+    }
+
+    static void completePasswordReset(Context context, String rawEmail, String rawTokenOrUrl, String newPassword, Callback cb) {
+        Context app = context.getApplicationContext();
+        IO_EXEC.execute(() -> {
+            try {
+                if (!ensureConfig(app)) {
+                    emit(cb, errorPayload(app, "클라우드 설정이 준비되지 않았어요."));
+                    return;
+                }
+                if (newPassword == null || newPassword.length() < 6) {
+                    emit(cb, errorPayload(app, "새 비밀번호는 6자리 이상으로 입력해 주세요."));
+                    return;
+                }
+                String input = rawTokenOrUrl == null ? "" : rawTokenOrUrl.trim();
+                if (input.isEmpty()) {
+                    emit(cb, errorPayload(app, "메일의 재설정 링크 주소(또는 인증코드)를 붙여넣어 주세요."));
+                    return;
+                }
+
+                String recoveryAccessToken = extractParam(input, "access_token");
+                String refreshToken = extractParam(input, "refresh_token");
+
+                // If user pasted the un-opened Supabase /auth/v1/verify?... link from Gmail
+                if (recoveryAccessToken.isEmpty() && input.startsWith("https://") && input.contains("/auth/v1/verify")) {
+                    HttpsURLConnection vConn = (HttpsURLConnection) new URL(input).openConnection();
+                    vConn.setInstanceFollowRedirects(false);
+                    vConn.setConnectTimeout(12_000);
+                    vConn.setReadTimeout(15_000);
+                    try {
+                        int vCode = vConn.getResponseCode();
+                        String loc = vConn.getHeaderField("Location");
+                        if ((vCode == 301 || vCode == 302 || vCode == 303 || vCode == 307) && loc != null) {
+                            recoveryAccessToken = extractParam(loc, "access_token");
+                            refreshToken = extractParam(loc, "refresh_token");
+                        }
+                    } finally {
+                        vConn.disconnect();
+                    }
+                }
+
+                // Fallback: token_hash in URL or 6-digit OTP token
+                if (recoveryAccessToken.isEmpty()) {
+                    String tokenHash = extractParam(input, "token_hash");
+                    JSONObject verifyBody = new JSONObject().put("type", "recovery");
+                    if (!tokenHash.isEmpty()) {
+                        verifyBody.put("token_hash", tokenHash);
+                    } else {
+                        String email = rawEmail == null ? "" : rawEmail.trim().toLowerCase(Locale.US);
+                        verifyBody.put("email", email).put("token", input);
+                    }
+                    HttpResult vRes = requestJson("POST", cachedUrl + "/auth/v1/verify", null, null, verifyBody.toString());
+                    if (vRes.code >= 200 && vRes.code < 300) {
+                        JSONObject vj = new JSONObject(vRes.body);
+                        recoveryAccessToken = vj.optString("access_token", "");
+                        refreshToken = vj.optString("refresh_token", "");
+                    }
+                }
+
+                if (recoveryAccessToken.isEmpty()) {
+                    emit(cb, errorPayload(app, "유효하지 않거나 이미 만료된 재설정 링크예요. [재설정 메일 보내기]로 새 메일을 받은 뒤 다시 시도해 주세요."));
+                    return;
+                }
+
+                JSONObject pwBody = new JSONObject().put("password", newPassword);
+                HttpResult uRes = requestJson("PUT", cachedUrl + "/auth/v1/user", recoveryAccessToken, null, pwBody.toString());
+                if (uRes.code >= 200 && uRes.code < 300) {
+                    JSONObject userObj = new JSONObject(uRes.body);
+                    JSONObject sessionLike = new JSONObject()
+                            .put("access_token", recoveryAccessToken)
+                            .put("refresh_token", refreshToken)
+                            .put("expires_in", 3600)
+                            .put("user", userObj);
+                    saveSession(app, sessionLike);
+                    SyncSummary s = performSyncInternal(app, true);
+                    notifyServiceChanged(app);
+                    emit(cb, okPayload(app, buildSyncMessage("새 비밀번호로 변경 및 로그인 완료!", s), true));
+                } else {
+                    emit(cb, errorPayload(app, translateAuthError(uRes.code, uRes.body)));
+                }
+            } catch (Exception error) {
+                Log.w("EcoTrekking", "Complete password reset failed", error);
+                emitSafeError(app, cb, "비밀번호 변경 중 오류가 발생했어요. 새 재설정 메일로 다시 시도해 주세요.");
+            }
+        });
+    }
+
+    static void updatePasswordWhileLoggedIn(Context context, String newPassword, Callback cb) {
+        Context app = context.getApplicationContext();
+        IO_EXEC.execute(() -> {
+            try {
+                if (!ensureConfig(app)) {
+                    emit(cb, errorPayload(app, "클라우드 설정이 준비되지 않았어요."));
+                    return;
+                }
+                if (newPassword == null || newPassword.length() < 6) {
+                    emit(cb, errorPayload(app, "새 비밀번호는 6자리 이상으로 입력해 주세요."));
+                    return;
+                }
+                String token = validAccessToken(app);
+                if (token.isEmpty()) {
+                    emit(cb, errorPayload(app, "세션이 만료되었어요. 다시 로그인해 주세요."));
+                    return;
+                }
+                JSONObject pwBody = new JSONObject().put("password", newPassword);
+                HttpResult uRes = requestJson("PUT", cachedUrl + "/auth/v1/user", token, null, pwBody.toString());
+                if (uRes.code >= 200 && uRes.code < 300) {
+                    emit(cb, okPayload(app, "새 비밀번호로 안전하게 변경되었어요!", false));
+                } else {
+                    emit(cb, errorPayload(app, translateAuthError(uRes.code, uRes.body)));
+                }
+            } catch (Exception error) {
+                emitSafeError(app, cb, "비밀번호를 변경할 수 없어요.");
             }
         });
     }
@@ -390,13 +635,109 @@ final class CloudSyncManager {
         long nowSec = System.currentTimeMillis() / 1000L;
         long expiresAt = json.optLong("expires_at", nowSec + json.optLong("expires_in", 3600L));
         SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String userEmail = user == null ? prefs.getString("email", "") : user.optString("email", "");
         prefs.edit()
                 .putString("access_token", json.optString("access_token", ""))
                 .putString("refresh_token", json.optString("refresh_token", prefs.getString("refresh_token", "")))
                 .putLong("expires_at", expiresAt)
                 .putString("user_id", user == null ? prefs.getString("user_id", "") : user.optString("id", ""))
-                .putString("email", user == null ? prefs.getString("email", "") : user.optString("email", ""))
+                .putString("email", userEmail)
+                .putString("last_used_email", userEmail.isEmpty() ? prefs.getString("last_used_email", "") : userEmail)
                 .apply();
+    }
+
+    private static void trySavePendingRecoveryInfo(Context app) {
+        try {
+            SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String recName = prefs.getString("pending_rec_name", "");
+            String recPhone = prefs.getString("pending_rec_phone", "");
+            String normName = normalizeName(recName);
+            String normPhone = normalizePhone(recPhone);
+            if (normName.isEmpty() || normPhone.length() < 8) return;
+            String token = prefs.getString("access_token", "");
+            String userId = prefs.getString("user_id", "");
+            String email = prefs.getString("email", "");
+            if (token.isEmpty() || userId.isEmpty() || email.isEmpty()) return;
+            upsertRecoveryLookup(token, userId, email, recName, normName, normPhone);
+            prefs.edit()
+                    .putBoolean("recovery_saved", true)
+                    .putString("recovery_name", recName)
+                    .remove("pending_rec_name")
+                    .remove("pending_rec_phone")
+                    .apply();
+        } catch (Exception ignored) { }
+    }
+
+    private static void upsertRecoveryLookup(String token, String userId, String email, String displayName, String normName, String normPhone)
+            throws Exception {
+        JSONObject row = new JSONObject()
+                .put("user_id", userId)
+                .put("lookup_hash", computeLookupHash(normName, normPhone))
+                .put("masked_email", maskEmail(email))
+                .put("display_name", displayName.length() > 40 ? displayName.substring(0, 40) : displayName)
+                .put("updated_at", Instant.now().toString());
+        HttpResult res = requestJson(
+                "POST",
+                cachedUrl + "/rest/v1/eco_id_lookup?on_conflict=user_id",
+                token,
+                "resolution=merge-duplicates,return=minimal",
+                row.toString());
+        if (res.code < 200 || res.code >= 300) {
+            throw new IOException("Lookup save HTTP " + res.code);
+        }
+    }
+
+    private static String normalizeName(String raw) {
+        return raw == null ? "" : raw.trim().replaceAll("\\s+", "").toLowerCase(Locale.US);
+    }
+
+    private static String normalizePhone(String raw) {
+        return raw == null ? "" : raw.replaceAll("[^0-9]", "");
+    }
+
+    private static String computeLookupHash(String normName, String normPhone) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(("eco-id-v1|" + normName + "|" + normPhone).getBytes(StandardCharsets.UTF_8));
+        StringBuilder sb = new StringBuilder(64);
+        for (byte b : digest) sb.append(String.format(Locale.US, "%02x", b & 0xff));
+        return sb.toString();
+    }
+
+    private static String maskEmail(String email) {
+        int at = email.indexOf('@');
+        if (at <= 0) return "***";
+        String local = email.substring(0, at);
+        String domain = email.substring(at);
+        if (local.length() <= 2) return local.substring(0, 1) + "***" + domain;
+        if (local.length() <= 4) return local.substring(0, 2) + "***" + domain;
+        return local.substring(0, 3) + "***" + local.substring(local.length() - 2) + domain;
+    }
+
+    private static String extractParam(String urlOrFragment, String key) {
+        if (urlOrFragment == null || urlOrFragment.isEmpty()) return "";
+        String target = key + "=";
+        int idx = urlOrFragment.indexOf(target);
+        while (idx >= 0) {
+            char prev = idx == 0 ? '&' : urlOrFragment.charAt(idx - 1);
+            if (prev == '?' || prev == '&' || prev == '#') {
+                int start = idx + target.length();
+                int end = urlOrFragment.length();
+                for (int i = start; i < urlOrFragment.length(); i++) {
+                    char c = urlOrFragment.charAt(i);
+                    if (c == '&' || c == '#' || Character.isWhitespace(c)) {
+                        end = i;
+                        break;
+                    }
+                }
+                try {
+                    return URLDecoder.decode(urlOrFragment.substring(start, end), "UTF-8");
+                } catch (Exception ignored) {
+                    return urlOrFragment.substring(start, end);
+                }
+            }
+            idx = urlOrFragment.indexOf(target, idx + 1);
+        }
+        return "";
     }
 
     private static String translateAuthError(int code, String rawBody) {

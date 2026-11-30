@@ -1,5 +1,15 @@
 # 에코 트레킹 변경 및 검증 이력
 
+## 2026-11-30 · EcoTrekking 0.3.2 아이디(이메일) 찾기 및 비밀번호 찾기·재설정 구현
+
+- **개인정보 비노출형 아이디(이메일) 찾기 (`public.eco_id_lookup`, `CloudSyncManager.java`, `tracking.js`)**:
+  - 가입 시(또는 로그인 후 계정 설정에서) 등록한 이름·연락처를 원문 저장 없이 `SHA-256` 해시와 마스킹된 이메일 힌트(`예: tls***99@gmail.com`)로만 보관하고, `SECURITY INVOKER` 조회 함수(`find_masked_account_emails`)로 대량 스크래핑을 차단하면서 본인 일치 시에만 힌트를 반환하도록 구현했다.
+  - 동일 기기에서 로그아웃한 경우 최근 로그인 계정을 즉시 채워 주는 편의 기능을 함께 적용했다.
+- **PC·모바일 겸용 비밀번호 찾기 및 재설정 (`CloudSyncManager.java`, `serve_preview.mjs`)**:
+  - 재설정 메일 발송(`POST /auth/v1/recover`) 후 PC에서는 `http://localhost:3000` 전용 수신 창에서 바로 새 비밀번호를 저장할 수 있게 했고, 모바일 단독 환경에서도 메일의 재설정 링크(또는 주소창 URL·코드)를 앱에 붙여넣으면 리다이렉트 서버 없이 앱 내부에서 즉시 토큰 검증 후 새 비밀번호로 변경·로그인되도록 구현했다(로그인 상태 내 비밀번호 변경 포함).
+- **빌드 및 배포**:
+  - 동일 서명 키(`SHA-1: 30:32:2C:...`)로 `EcoTrekking-0.3.2.apk`(`versionCode=10`, SHA-256 `B449BF61B4DAB9E20DFA9F64D2FC95D04B517E68BAB788A1C2AD66C1801746BE`)를 빌드하여 구글 드라이브에 배포했다.
+
 ## 2026-11-30 · EcoTrekking 0.3.1 계정 복구 모달 열기 및 CSP 제출 차단 버그 수정
 
 - **안드로이드 `계정 · 복구` 버튼 및 모달 제출 버그 수정 (`index.html`, `tracking.js`)**:

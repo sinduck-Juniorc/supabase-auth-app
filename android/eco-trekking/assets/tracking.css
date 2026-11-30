@@ -67,8 +67,24 @@ main #accountBtn.cloud-on {
 body.departed #backNav,
 body.departed #accountBtn {display:none!important}
 .cloud-dialog {
-  width:min(410px,91vw);border:1px solid #d7c79c88;border-radius:22px;padding:20px;
+  width:min(420px,92vw);max-height:88dvh;overflow-y:auto;border:1px solid #d7c79c88;border-radius:22px;padding:20px;
   background:#1e3432f6;color:#fffdf4;box-shadow:0 18px 46px #07131199;
+}
+.auth-sublinks {display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 2px 2px}
+.auth-link-btn {
+  background:transparent!important;border:0!important;padding:4px 2px!important;
+  color:#dcefe2!important;font-size:12.8px!important;text-decoration:underline;text-underline-offset:3px;font-weight:550;
+}
+.account-subbox {
+  margin-top:12px;padding:11px 12px;border-radius:13px;background:#162827;border:1px solid #ffffff30;
+}
+.account-subbox summary {cursor:pointer;font-size:13.2px;font-weight:650;color:#efe5c6}
+.recent-hint-chip {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;
+  border-radius:10px;background:#24423e;border:1px solid #9fd4ae66;font-size:12.8px;margin-bottom:8px;
+}
+.recent-hint-chip button {
+  padding:4px 9px;font-size:12px;border-radius:8px;background:#35634e;color:#fff9e4;border:1px solid #d7c38a;
 }
 .cloud-dialog h2 {margin:0 0 8px;font-size:20px;letter-spacing:-.04em;color:#fffdf4}
 .cloud-dialog p {margin:6px 0 12px;font-size:13.5px;line-height:1.5;color:#e7efe8}

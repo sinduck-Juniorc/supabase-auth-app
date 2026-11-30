@@ -151,6 +151,9 @@ function renderAccountModal() {
     const syncTimeText = cloud.lastSyncMs
       ? new Date(cloud.lastSyncMs).toLocaleString('ko-KR', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'})
       : '방금';
+    const recStatus = cloud.recoverySaved
+      ? '등록됨 (' + escapeHtml(cloud.recoveryName || '본인 확인 완료') + ')'
+      : '미등록 · 등록해 두면 이메일을 잊어도 찾을 수 있어요';
     accountModal.innerHTML =
       '<h2 id="accountTitle">☁ 클라우드 자동 백업 켜짐</h2>' +
       '<p><b>' + escapeHtml(cloud.email) + '</b> 계정으로 연결되어 있습니다.<br>' +
@@ -159,6 +162,18 @@ function renderAccountModal() {
       (cloud.syncedLocal || 0) + '건</b> 보관됨 · 최근 확인 ' + escapeHtml(syncTimeText) +
       '<br><small style="color:#d6efe0">절전 방지(3일 주기 자동 점검) 작동 중</small></div>' +
       fbHtml +
+      '<details class="account-subbox"' + (!cloud.recoverySaved ? ' open' : '') + '>' +
+      '<summary>아이디 찾기용 이름·연락처 설정 (' + recStatus + ')</summary>' +
+      '<div class="auth-fields" style="margin-top:9px">' +
+      '<input id="recNameInput" type="text" placeholder="이름 또는 별명 (예: 김산책)" value="' + escapeHtml(cloud.recoveryName || '') + '">' +
+      '<input id="recPhoneInput" type="tel" placeholder="휴대폰 번호 (예: 010-1234-5678)">' +
+      '<button type="button" id="saveRecoveryBtn" style="background:#2f5947;color:#fff9e4;border:1px solid #d7c38a;padding:8px;border-radius:10px;font-size:13.5px;font-weight:600"' +
+      (authBusy ? ' disabled' : '') + '>아이디 찾기 정보 저장</button></div></details>' +
+      '<details class="account-subbox"><summary>비밀번호 바로 변경</summary>' +
+      '<div class="auth-fields" style="margin-top:9px">' +
+      '<input id="changePwInput" type="password" placeholder="새 비밀번호 입력 (6자리 이상)">' +
+      '<button type="button" id="changePwBtn" style="background:#264546;color:#fffdf4;border:1px solid #ffffff55;padding:8px;border-radius:10px;font-size:13.5px;font-weight:600"' +
+      (authBusy ? ' disabled' : '') + '>새 비밀번호 저장</button></div></details>' +
       '<div class="cloud-modal-actions">' +
       '<button type="button" id="modalClose">닫기</button>' +
       '<button type="button" id="modalSignOut"' + (authBusy ? ' disabled' : '') + '>로그아웃</button>' +
@@ -166,16 +181,131 @@ function renderAccountModal() {
       (authBusy ? '동기화 중...' : '지금 백업 · 복구') + '</button></div>';
     accountModal.querySelector('#modalClose').onclick = () => accountModal.close();
     accountModal.querySelector('#modalSignOut').onclick = () => {
-      authBusy = true;
-      authBanner = null;
-      renderAccountModal();
-      send('authSignOut');
+      authBusy = true; authBanner = null; renderAccountModal(); send('authSignOut');
     };
     accountModal.querySelector('#modalSyncNow').onclick = () => {
-      authBusy = true;
-      authBanner = null;
-      renderAccountModal();
-      send('cloudSync', {forceAll: true});
+      authBusy = true; authBanner = null; renderAccountModal(); send('cloudSync', {forceAll: true});
+    };
+    accountModal.querySelector('#saveRecoveryBtn').onclick = () => {
+      const recName = accountModal.querySelector('#recNameInput').value.trim();
+      const recPhone = accountModal.querySelector('#recPhoneInput').value.trim();
+      if (!recName || recPhone.replace(/[^0-9]/g, '').length < 8) {
+        authBanner = {ok: false, text: '이름(별명)과 휴대폰 번호(숫자 8자리 이상)를 입력해 주세요.'};
+        renderAccountModal();
+        return;
+      }
+      authBusy = true; authBanner = null; renderAccountModal();
+      send('authSaveRecovery', {recName, recPhone});
+    };
+    accountModal.querySelector('#changePwBtn').onclick = () => {
+      const newPassword = accountModal.querySelector('#changePwInput').value;
+      if (!newPassword || newPassword.length < 6) {
+        authBanner = {ok: false, text: '새 비밀번호는 6자리 이상으로 입력해 주세요.'};
+        renderAccountModal();
+        return;
+      }
+      authBusy = true; authBanner = null; renderAccountModal();
+      send('authUpdatePassword', {newPassword});
+    };
+    return;
+  }
+
+  if (authMode === 'findId') {
+    const recentChip = cloud.lastUsedEmail
+      ? '<div class="recent-hint-chip"><span>이 기기 최근 계정: <b>' + escapeHtml(cloud.lastUsedEmail) + '</b></span>' +
+        '<button type="button" id="useRecentEmailBtn">바로 입력</button></div>'
+      : '';
+    accountModal.innerHTML =
+      '<h2 id="accountTitle">가입 아이디(이메일) 찾기</h2>' +
+      '<p>가입하실 때(또는 계정 설정에서) 등록한 <b>이름(별명)</b>과 <b>휴대폰 번호</b>로 가입 이메일 힌트를 찾습니다.</p>' +
+      recentChip + fbHtml +
+      '<div class="auth-fields">' +
+      '<input id="findNameInput" type="text" placeholder="등록한 이름 또는 별명">' +
+      '<input id="findPhoneInput" type="tel" placeholder="등록한 휴대폰 번호 (예: 010-1234-5678)">' +
+      '</div>' +
+      '<div class="auth-sublinks">' +
+      '<button type="button" class="auth-link-btn" id="backToLoginFromFind">← 로그인으로 돌아가기</button>' +
+      '<button type="button" class="auth-link-btn" id="goResetFromFind">비밀번호 찾기 →</button></div>' +
+      '<div class="cloud-modal-actions">' +
+      '<button type="button" id="modalClose">닫기</button>' +
+      '<button type="button" id="findIdSubmitBtn" class="primary"' + (authBusy ? ' disabled' : '') + '>' +
+      (authBusy ? '조회 중...' : '가입 이메일 조회') + '</button></div>';
+    const useBtn = accountModal.querySelector('#useRecentEmailBtn');
+    if (useBtn) {
+      useBtn.onclick = () => {
+        draftEmail = cloud.lastUsedEmail;
+        authMode = 'login';
+        authBanner = {ok: true, text: '최근 로그인했던 이메일을 자동으로 채웠어요.'};
+        renderAccountModal();
+      };
+    }
+    accountModal.querySelector('#backToLoginFromFind').onclick = () => { authMode = 'login'; authBanner = null; renderAccountModal(); };
+    accountModal.querySelector('#goResetFromFind').onclick = () => { authMode = 'resetPw'; authBanner = null; renderAccountModal(); };
+    accountModal.querySelector('#modalClose').onclick = () => accountModal.close();
+    accountModal.querySelector('#findIdSubmitBtn').onclick = () => {
+      if (authBusy) return;
+      const recName = accountModal.querySelector('#findNameInput').value.trim();
+      const recPhone = accountModal.querySelector('#findPhoneInput').value.trim();
+      if (!recName || recPhone.replace(/[^0-9]/g, '').length < 8) {
+        authBanner = {ok: false, text: '이름(별명)과 휴대폰 번호를 정확히 입력해 주세요.'};
+        renderAccountModal();
+        return;
+      }
+      authBusy = true; authBanner = null; renderAccountModal();
+      send('authFindId', {recName, recPhone});
+    };
+    return;
+  }
+
+  if (authMode === 'resetPw') {
+    accountModal.innerHTML =
+      '<h2 id="accountTitle">비밀번호 찾기 · 재설정</h2>' +
+      '<p>가입한 이메일로 재설정 메일을 보낸 뒤, PC에서는 메일 링크 클릭으로 바로 변경하거나 휴대폰에서는 메일 링크 주소를 아래에 붙여넣어 즉시 변경할 수 있어요.</p>' +
+      fbHtml +
+      '<div class="auth-fields">' +
+      '<input id="resetEmailInput" type="email" placeholder="가입한 이메일 주소" value="' + escapeHtml(draftEmail) + '">' +
+      '<button type="button" id="sendResetMailBtn" style="background:#2f5947;color:#fff9e4;border:1px solid #d7c38a;padding:9px;border-radius:11px;font-size:14px;font-weight:600"' +
+      (authBusy ? ' disabled' : '') + '>' + (authBusy ? '전송 중...' : '1단계 · 재설정 메일 보내기') + '</button>' +
+      '</div>' +
+      '<details class="account-subbox" open>' +
+      '<summary>2단계 · 앱 안에서 바로 새 비밀번호 설정 (휴대폰 겸용)</summary>' +
+      '<div class="auth-fields" style="margin-top:9px">' +
+      '<input id="resetTokenInput" type="text" placeholder="메일의 Reset 버튼 링크 복사(또는 주소창 URL) 붙여넣기">' +
+      '<input id="resetNewPwInput" type="password" placeholder="새 비밀번호 입력 (6자리 이상)">' +
+      '<button type="button" id="completeResetBtn" class="primary" style="background:linear-gradient(135deg,#386851,#274d3c);color:#fff9e4;border:1px solid #e2cd94;padding:9px;border-radius:11px;font-size:14px;font-weight:600"' +
+      (authBusy ? ' disabled' : '') + '>새 비밀번호로 변경 및 로그인</button></div></details>' +
+      '<div class="auth-sublinks" style="margin-top:8px">' +
+      '<button type="button" class="auth-link-btn" id="backToLoginFromReset">← 로그인으로 돌아가기</button>' +
+      '<button type="button" class="auth-link-btn" id="goFindFromReset">아이디 찾기 →</button></div>' +
+      '<div class="cloud-modal-actions"><button type="button" id="modalClose">닫기</button></div>';
+    accountModal.querySelector('#backToLoginFromReset').onclick = () => { authMode = 'login'; authBanner = null; renderAccountModal(); };
+    accountModal.querySelector('#goFindFromReset').onclick = () => { authMode = 'findId'; authBanner = null; renderAccountModal(); };
+    accountModal.querySelector('#modalClose').onclick = () => accountModal.close();
+    accountModal.querySelector('#sendResetMailBtn').onclick = () => {
+      if (authBusy) return;
+      const email = accountModal.querySelector('#resetEmailInput').value.trim();
+      draftEmail = email;
+      if (!email.includes('@')) {
+        authBanner = {ok: false, text: '가입한 이메일 주소를 먼저 입력해 주세요.'};
+        renderAccountModal();
+        return;
+      }
+      authBusy = true; authBanner = null; renderAccountModal();
+      send('authResetRequest', {email});
+    };
+    accountModal.querySelector('#completeResetBtn').onclick = () => {
+      if (authBusy) return;
+      const email = accountModal.querySelector('#resetEmailInput').value.trim();
+      const tokenOrUrl = accountModal.querySelector('#resetTokenInput').value.trim();
+      const newPassword = accountModal.querySelector('#resetNewPwInput').value;
+      draftEmail = email;
+      if (!tokenOrUrl || newPassword.length < 6) {
+        authBanner = {ok: false, text: '복구 링크(또는 코드)와 6자리 이상의 새 비밀번호를 입력해 주세요.'};
+        renderAccountModal();
+        return;
+      }
+      authBusy = true; authBanner = null; renderAccountModal();
+      send('authResetComplete', {email, tokenOrUrl, newPassword});
     };
     return;
   }
@@ -187,12 +317,21 @@ function renderAccountModal() {
     '<button type="button" id="tabLogin" class="' + (!isSignup ? 'active' : '') + '">로그인 · 복구</button>' +
     '<button type="button" id="tabSignup" class="' + (isSignup ? 'active' : '') + '">새 계정 가입</button></div>' +
     '<p>' + (isSignup
-      ? '이메일과 비밀번호(6자리 이상)로 간편하게 가입하세요. 가입 후 메일함의 인증(Confirm) 링크를 한 번 누르면 바로 활성화됩니다.'
+      ? '가입 시 이름·휴대폰 번호를 함께 적어 두시면 나중에 이메일을 잊어버려도 [아이디 찾기]로 바로 확인하실 수 있어요.'
       : '로그인하면 현재 휴대폰의 기록은 자동 백업되고, 이전 휴대폰에서 걸었던 기록은 즉시 복구됩니다.') + '</p>' +
     fbHtml +
     '<div id="authForm" class="auth-fields">' +
     '<input id="authEmail" type="email" placeholder="이메일 주소 (예: user@email.com)" autocomplete="email" value="' + escapeHtml(draftEmail) + '">' +
     '<input id="authPassword" type="password" placeholder="비밀번호 (6자리 이상)" autocomplete="' + (isSignup ? 'new-password' : 'current-password') + '">' +
+    (isSignup
+      ? '<input id="authRecName" type="text" placeholder="이름 또는 별명 (아이디 찾기용 · 권장)">' +
+        '<input id="authRecPhone" type="tel" placeholder="휴대폰 번호 (아이디 찾기용 · 예: 010-1234-5678)">'
+      : '') +
+    (!isSignup
+      ? '<div class="auth-sublinks">' +
+        '<button type="button" class="auth-link-btn" id="openFindIdBtn">아이디(이메일) 찾기</button>' +
+        '<button type="button" class="auth-link-btn" id="openResetPwBtn">비밀번호 찾기(재설정)</button></div>'
+      : '') +
     '<div class="cloud-modal-actions">' +
     '<button type="button" id="modalClose">닫기</button>' +
     '<button type="button" id="authSubmitBtn" class="primary"' + (authBusy ? ' disabled' : '') + '>' +
@@ -201,38 +340,49 @@ function renderAccountModal() {
 
   accountModal.querySelector('#tabLogin').onclick = () => {
     draftEmail = accountModal.querySelector('#authEmail')?.value || draftEmail;
-    authMode = 'login';
-    authBanner = null;
-    renderAccountModal();
+    authMode = 'login'; authBanner = null; renderAccountModal();
   };
   accountModal.querySelector('#tabSignup').onclick = () => {
     draftEmail = accountModal.querySelector('#authEmail')?.value || draftEmail;
-    authMode = 'signup';
-    authBanner = null;
-    renderAccountModal();
+    authMode = 'signup'; authBanner = null; renderAccountModal();
   };
+  const findBtn = accountModal.querySelector('#openFindIdBtn');
+  if (findBtn) {
+    findBtn.onclick = () => {
+      draftEmail = accountModal.querySelector('#authEmail')?.value || draftEmail;
+      authMode = 'findId'; authBanner = null; renderAccountModal();
+    };
+  }
+  const resetBtn = accountModal.querySelector('#openResetPwBtn');
+  if (resetBtn) {
+    resetBtn.onclick = () => {
+      draftEmail = accountModal.querySelector('#authEmail')?.value || draftEmail;
+      authMode = 'resetPw'; authBanner = null; renderAccountModal();
+    };
+  }
   accountModal.querySelector('#modalClose').onclick = () => accountModal.close();
   const submitAuth = () => {
     if (authBusy) return;
     const email = accountModal.querySelector('#authEmail').value.trim();
     const password = accountModal.querySelector('#authPassword').value;
+    const recName = accountModal.querySelector('#authRecName')?.value.trim() || '';
+    const recPhone = accountModal.querySelector('#authRecPhone')?.value.trim() || '';
     draftEmail = email;
     if (!email.includes('@') || password.length < 6) {
       authBanner = {ok: false, text: '올바른 이메일과 6자리 이상의 비밀번호를 입력해 주세요.'};
       renderAccountModal();
       return;
     }
-    authBusy = true;
-    authBanner = null;
-    renderAccountModal();
-    if (!send(isSignup ? 'authSignUp' : 'authSignIn', {email, password})) {
+    authBusy = true; authBanner = null; renderAccountModal();
+    const fields = isSignup ? {email, password, recName, recPhone} : {email, password};
+    if (!send(isSignup ? 'authSignUp' : 'authSignIn', fields)) {
       authBusy = false;
       renderAccountModal();
     }
   };
   accountModal.querySelector('#authSubmitBtn').onclick = submitAuth;
   accountModal.querySelector('#authPassword').onkeydown = event => {
-    if (event.key === 'Enter') { event.preventDefault(); submitAuth(); }
+    if (event.key === 'Enter' && !isSignup) { event.preventDefault(); submitAuth(); }
   };
 }
 
