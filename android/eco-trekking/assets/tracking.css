@@ -58,7 +58,8 @@ main #backNav {
   background:#233e41dc;color:#fffdf4;border:1px solid #ffffff55;
   font-size:14px;padding:7px 12px;border-radius:10px;font-weight:600;line-height:1.1;
 }
-main #accountBtn {
+main #accountBtn,
+main #exitAppBtn {
   background:#233e41dc;color:#fffdf4;border:1px solid #ffffff55;
   font-size:13px;padding:7px 11px;border-radius:10px;font-weight:600;line-height:1.1;white-space:nowrap;
 }
@@ -66,7 +67,8 @@ main #accountBtn.cloud-on {
   background:linear-gradient(135deg,#2a4f42,#1e3b32);border-color:#d9c48c;color:#fff8e0;
 }
 body.departed #backNav,
-body.departed #accountBtn {display:none!important}
+body.departed #accountBtn,
+body.departed #exitAppBtn {display:none!important}
 .cloud-dialog {
   width:min(420px,92vw);max-height:88dvh;overflow-y:auto;border:1px solid #d7c79c88;border-radius:22px;padding:20px;
   background:#1e3432f6;color:#fffdf4;box-shadow:0 18px 46px #07131199;
