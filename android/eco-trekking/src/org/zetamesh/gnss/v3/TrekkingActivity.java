@@ -367,7 +367,7 @@ public final class TrekkingActivity extends Activity {
     }
 
     private void handle(String raw) {
-        if (raw == null || raw.length() > 2048) return;
+        if (raw == null || raw.length() > 4096) return;
         try {
             JSONObject request = new JSONObject(raw);
             switch (request.optString("kind")) {
@@ -393,6 +393,7 @@ public final class TrekkingActivity extends Activity {
                 case "bluetoothSettings": startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); break;
                 case "authSignUp":
                     CloudSyncManager.signUp(this, request.optString("email"), request.optString("password"),
+                            request.optString("recName"), request.optString("recPhone"),
                             payload -> runOnUiThread(() -> send(payload)));
                     break;
                 case "authSignIn":
@@ -401,6 +402,27 @@ public final class TrekkingActivity extends Activity {
                     break;
                 case "authSignOut":
                     CloudSyncManager.signOut(this, payload -> runOnUiThread(() -> send(payload)));
+                    break;
+                case "authSaveRecovery":
+                    CloudSyncManager.saveRecoveryInfo(this, request.optString("recName"), request.optString("recPhone"),
+                            payload -> runOnUiThread(() -> send(payload)));
+                    break;
+                case "authFindId":
+                    CloudSyncManager.findAccountId(this, request.optString("recName"), request.optString("recPhone"),
+                            payload -> runOnUiThread(() -> send(payload)));
+                    break;
+                case "authResetRequest":
+                    CloudSyncManager.requestPasswordReset(this, request.optString("email"),
+                            payload -> runOnUiThread(() -> send(payload)));
+                    break;
+                case "authResetComplete":
+                    CloudSyncManager.completePasswordReset(this, request.optString("email"),
+                            request.optString("tokenOrUrl"), request.optString("newPassword"),
+                            payload -> runOnUiThread(() -> send(payload)));
+                    break;
+                case "authUpdatePassword":
+                    CloudSyncManager.updatePasswordWhileLoggedIn(this, request.optString("newPassword"),
+                            payload -> runOnUiThread(() -> send(payload)));
                     break;
                 case "cloudSync":
                     CloudSyncManager.syncAsync(this, request.optBoolean("forceAll", false),
