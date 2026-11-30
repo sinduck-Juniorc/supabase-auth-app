@@ -54,7 +54,7 @@ main nav button {padding-inline:7px;min-width:0}
 .header-lead {display:flex;align-items:center;gap:8px;min-width:0}
 .header-actions {display:flex;align-items:center;gap:6px}
 #leave[hidden] {display:none!important}
-.sub-back-bar {display:flex;justify-content:flex-end;margin-top:4px}
+.sub-back-bar {display:flex;justify-content:flex-end;margin-top:6px;box-sizing:border-box}
 main #backNav {
   background:#233e41dc;color:#fffdf4;border:1px solid #ffffff55;
   font-size:13.5px;padding:7px 13px;border-radius:10px;font-weight:600;line-height:1.1;
