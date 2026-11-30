@@ -129,5 +129,9 @@ body.departed #panel button,
 .history-list > button:not(.history-entry) {
   background:#233e41dc;color:#fffdf4;border:1px solid #ffffff55;
 }
+.home-bottom-actions {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:10px 0 2px}
+.home-bottom-actions .mountain-link {margin:0}
+.home-bottom-actions .exit-app-btn {margin-left:auto;background:#3a282ad9;border-color:#f0b8b866}
 body.departed .mountain-picker,
+body.departed .home-bottom-actions,
 body.departed #viewMountain {display:none!important}

@@ -624,7 +624,9 @@ function showHike() {
     (hike ? '기록 종료' : group ? '동행 준비' : (isVillage ? '운동 시작' : '산행 시작')) + '</button></div>' +
     '<article class="stats"><div><small>경과 시간</small><b id="elapsed">00:00:00</b></div>' +
     '<div><small>이동 거리</small><b id="distance">0.00 km</b></div></article>' +
-    '<button class="mountain-link" id="viewMountain"></button><p class="relay" id="recordState" hidden></p>';
+    '<div class="home-bottom-actions"><button class="mountain-link" id="viewMountain"></button>' +
+    (!hike && !group ? '<button class="mountain-link exit-app-btn" id="exitAppBtn" type="button">종료</button>' : '') +
+    '</div><p class="relay" id="recordState" hidden></p>';
   panel.querySelector('#action').onclick = () => {
     if (hike) finishHike();
     else if (group) chooseTab(2);
@@ -633,6 +635,24 @@ function showHike() {
   const mountainButton = panel.querySelector('#viewMountain');
   mountainButton.textContent = mountain.name + ' 지도 보기';
   mountainButton.onclick = () => chooseTab(1);
+  const exitAppBtn = panel.querySelector('#exitAppBtn');
+  if (exitAppBtn) {
+    exitAppBtn.onclick = () => {
+      const dlg = document.getElementById('exitAsk');
+      if (dlg && !dlg.open) {
+        const q = dlg.querySelector('#exitQuestion');
+        const okBtn = dlg.querySelector('button[value="finish"], button[value="closeApp"]');
+        const cancelBtn = dlg.querySelector('button[value="cancel"]');
+        if (q) q.textContent = '에코 트레킹을 종료할까요?';
+        if (cancelBtn) cancelBtn.textContent = '계속 이용';
+        if (okBtn) { okBtn.value = 'closeApp'; okBtn.textContent = '종료'; }
+        dlg.returnValue = '';
+        dlg.showModal();
+      } else {
+        send('closeApp');
+      }
+    };
+  }
   bindMountain(() => showHike());
   updateStats();
 }
