@@ -89,6 +89,8 @@ function launch(mode, fields = {}) {
 
 function lockActions() {
   for (const button of document.querySelectorAll('#action, #leave, [data-group-command]')) button.disabled = Boolean(pending);
+  const leaveBtn = document.getElementById('leave');
+  if (leaveBtn) leaveBtn.hidden = !(hike || group);
 }
 
 function finishHike(leaving = false) {
