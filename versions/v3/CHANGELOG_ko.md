@@ -1,5 +1,13 @@
 # 에코 트레킹 변경 및 검증 이력
 
+## 2026-11-30 · EcoTrekking 0.3.1 계정 복구 모달 열기 및 CSP 제출 차단 버그 수정
+
+- **안드로이드 `계정 · 복구` 버튼 및 모달 제출 버그 수정 (`index.html`, `tracking.js`)**:
+  - `index.html`에서 `tracking.js` 스크립트 실행 시점보다 뒤에 `<dialog id="accountModal">`이 배치되어 초기 DOM 참조가 `null`이 되던 순서 문제를 해결했다(`main` 내부 선배치 및 동적 지연 조회 `getAccountModal()` 적용).
+  - 엄격한 보안 정책(`Content-Security-Policy: form-action 'none'`) 환경에서 `<form>` 기본 `submit` 이벤트가 브라우저/WebView에 의해 차단되던 문제를 `<div class="auth-fields">` 및 명시적 클릭·엔터 핸들러(`#authSubmitBtn`)로 전환해 완전히 해결했다.
+- **빌드 및 배포**:
+  - 동일 서명 키(`SHA-1: 30:32:2C:...`)로 `EcoTrekking-0.3.1.apk`(`versionCode=9`, SHA-256 `9A327E1095543906EC11D70379369E5F9DA17A3FF4BB93A1BA396154C34D0EE6`)를 빌드하여 구글 드라이브에 배포했다.
+
 ## 2026-11-30 · EcoTrekking 0.3.0 Supabase 회원가입·로그인, 기기 변경 자동 복구 및 절전 방지 구축
 
 - **Supabase 클라우드 백업 스키마 및 RLS 보안 격리 (`public.eco_hikes`, `public.eco_user_sync_state`, `public.eco_keepalive`)**:

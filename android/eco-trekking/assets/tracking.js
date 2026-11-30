@@ -3,8 +3,19 @@ const tabs = document.getElementById('tabs');
 const notice = document.getElementById('notice');
 const backNav = document.getElementById('backNav');
 const accountBtn = document.getElementById('accountBtn');
-const accountModal = document.getElementById('accountModal');
 const names = ['산행', '지도', '동행', '기록'];
+
+function getAccountModal() {
+  let el = document.getElementById('accountModal');
+  if (!el) {
+    el = document.createElement('dialog');
+    el.id = 'accountModal';
+    el.className = 'cloud-dialog';
+    el.setAttribute('aria-labelledby', 'accountTitle');
+    (document.querySelector('main') || document.body).append(el);
+  }
+  return el;
+}
 let tab = 0;
 let hike = false;
 let active = null;
@@ -124,7 +135,7 @@ function updateCloudChip() {
 }
 
 function openAccountModal(initialMode) {
-  if (!accountModal) return;
+  const accountModal = getAccountModal();
   if (initialMode) authMode = initialMode;
   authBanner = null;
   renderAccountModal();
@@ -132,7 +143,7 @@ function openAccountModal(initialMode) {
 }
 
 function renderAccountModal() {
-  if (!accountModal) return;
+  const accountModal = getAccountModal();
   const fbHtml = authBanner
     ? '<div class="auth-feedback ' + (authBanner.ok ? 'ok' : 'err') + '">' + escapeHtml(authBanner.text) + '</div>'
     : '';
@@ -179,14 +190,14 @@ function renderAccountModal() {
       ? '이메일과 비밀번호(6자리 이상)로 간편하게 가입하세요. 가입 후 메일함의 인증(Confirm) 링크를 한 번 누르면 바로 활성화됩니다.'
       : '로그인하면 현재 휴대폰의 기록은 자동 백업되고, 이전 휴대폰에서 걸었던 기록은 즉시 복구됩니다.') + '</p>' +
     fbHtml +
-    '<form id="authForm" class="auth-fields">' +
-    '<input id="authEmail" type="email" placeholder="이메일 주소 (예: user@email.com)" autocomplete="email" required value="' + escapeHtml(draftEmail) + '">' +
-    '<input id="authPassword" type="password" placeholder="비밀번호 (6자리 이상)" minlength="6" autocomplete="' + (isSignup ? 'new-password' : 'current-password') + '" required>' +
+    '<div id="authForm" class="auth-fields">' +
+    '<input id="authEmail" type="email" placeholder="이메일 주소 (예: user@email.com)" autocomplete="email" value="' + escapeHtml(draftEmail) + '">' +
+    '<input id="authPassword" type="password" placeholder="비밀번호 (6자리 이상)" autocomplete="' + (isSignup ? 'new-password' : 'current-password') + '">' +
     '<div class="cloud-modal-actions">' +
     '<button type="button" id="modalClose">닫기</button>' +
-    '<button type="submit" class="primary"' + (authBusy ? ' disabled' : '') + '>' +
+    '<button type="button" id="authSubmitBtn" class="primary"' + (authBusy ? ' disabled' : '') + '>' +
     (authBusy ? '처리 중...' : (isSignup ? '회원가입 하기' : '로그인 및 기록 복구')) + '</button>' +
-    '</div></form>';
+    '</div></div>';
 
   accountModal.querySelector('#tabLogin').onclick = () => {
     draftEmail = accountModal.querySelector('#authEmail')?.value || draftEmail;
@@ -201,13 +212,12 @@ function renderAccountModal() {
     renderAccountModal();
   };
   accountModal.querySelector('#modalClose').onclick = () => accountModal.close();
-  accountModal.querySelector('#authForm').onsubmit = event => {
-    event.preventDefault();
+  const submitAuth = () => {
     if (authBusy) return;
     const email = accountModal.querySelector('#authEmail').value.trim();
     const password = accountModal.querySelector('#authPassword').value;
     draftEmail = email;
-    if (!email || password.length < 6) {
+    if (!email.includes('@') || password.length < 6) {
       authBanner = {ok: false, text: '올바른 이메일과 6자리 이상의 비밀번호를 입력해 주세요.'};
       renderAccountModal();
       return;
@@ -220,9 +230,14 @@ function renderAccountModal() {
       renderAccountModal();
     }
   };
+  accountModal.querySelector('#authSubmitBtn').onclick = submitAuth;
+  accountModal.querySelector('#authPassword').onkeydown = event => {
+    if (event.key === 'Enter') { event.preventDefault(); submitAuth(); }
+  };
 }
 
 function applyAuthResult(data) {
+  const accountModal = getAccountModal();
   authBusy = false;
   if (data.cloud) cloud = data.cloud;
   updateCloudChip();
@@ -254,6 +269,7 @@ function updateBackButton() {
 }
 
 function navigateBack(fromSystem = false) {
+  const accountModal = document.getElementById('accountModal');
   if (accountModal?.open) {
     accountModal.close();
     return true;
