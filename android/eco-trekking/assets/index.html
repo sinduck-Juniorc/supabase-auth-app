@@ -161,7 +161,7 @@ body.departed main:not([data-risk=true]) .butterflies em .bye-smile{display:bloc
 body.departed main:not([data-risk=true]) .perched em,body.departed main:not([data-risk=true]) .farewell em{animation:resting-wings 3s ease-in-out infinite alternate}
 @keyframes resting-wings{from{scale:.94 1}to{scale:1 .94}}
 @media(prefers-reduced-motion:reduce){body.departed main .butterflies em,body.departed .weather-refuge .butterflies em .worried{animation:none!important}}
-</style><style>.cloud-family{--grin:1;--scowl:0}body:not(.departed) main[data-risk=true] .cloud-family{--grin:0;--scowl:1}.cloud-grin{opacity:var(--grin,1)}.cloud-scowl{opacity:var(--scowl,0)}.cloud-grin,.cloud-scowl{transition:opacity .4s ease}@media(prefers-reduced-motion:reduce){.cloud-grin,.cloud-scowl{transition:none}}</style><main><div class="weather-art" aria-hidden="true">
+</style><style>.cloud-family{--grin:1;--scowl:0}body:not(.departed) main[data-risk=true] .cloud-family{--grin:0;--scowl:1}.cloud-grin{opacity:var(--grin,1)}.cloud-scowl{opacity:var(--scowl,0)}.cloud-grin,.cloud-scowl{transition:opacity .4s ease}@media(prefers-reduced-motion:reduce){.cloud-grin,.cloud-scowl{transition:none}}</style><link rel="stylesheet" href="storybook-skin.css"><main><div class="weather-art" aria-hidden="true">
 <svg class="weather-stamps" width="0" height="0" aria-hidden="true"><defs>
 <symbol id="imp-drop" viewBox="0 0 36 40"><path d="M19 2C17 12 5 17 5 26a13 12 0 0026-1C30 16 24 11 19 2Z" fill="#8ebfce" stroke="#536082" stroke-width="1.7"/><path d="M10 21q1-5 5-8" stroke="#e7f1e2" fill="none" stroke-linecap="round"/><g class="imp-face"><path d="m10 21 6 3m4 0 7-4" fill="none" stroke="#4c4054" stroke-width="2.4" stroke-linecap="round"/><circle cx="15" cy="26" r="1.4"/><circle cx="22" cy="26" r="1.4"/><path d="M15 31q6 4 10-2" stroke="#673e4d" fill="none" stroke-width="1.6"/></g></symbol>
 <symbol id="imp-snow" viewBox="0 0 36 40"><use href="#ink-snow" x="0" y="2" width="36" height="36"/><circle cx="18" cy="20" r="8" fill="#e0eaf1" stroke="#8c98ae"/><path d="m11 16 5 3m4 0 5-4" fill="none" stroke="#564963" stroke-width="1.8" stroke-linecap="round"/><circle cx="15" cy="21" r="1"/><circle cx="21" cy="21" r="1"/><path d="M15 24q4 3 7-1" stroke="#704960" fill="none" stroke-width="1.4"/></symbol><symbol id="ink-drop" viewBox="0 0 28 34"><path d="M15 2C14 9 4 15 4 22c0 6 4 10 11 10 6 0 10-5 9-11C23 14 18 9 15 2Z" fill="#a9d9de" stroke="#496e81" stroke-width="1.5"/><path d="M8 20q0-4 4-7" fill="none" stroke="#fff6d9" stroke-width="2.3" stroke-linecap="round"/><path d="M10 23q1-2 2 0m5 0q1-2 2 0m-6 3q2 2 4-1" fill="none" stroke="#526272" stroke-width="1.3" stroke-linecap="round"/></symbol>
@@ -173,7 +173,7 @@ body.departed main:not([data-risk=true]) .perched em,body.departed main:not([dat
 <g class="petals"><path d="M60 72Q59 50 55 30" fill="none" stroke="#658752" stroke-width="4"/><path d="M17 33Q19 17 42 21Q39 0 57 17Q74 -1 78 19Q99 8 103 28Q81 44 55 35Q34 42 17 33Z" fill="#e2c7ec" stroke="#9775a5" stroke-width="2"/><ellipse cx="58" cy="28" rx="10" ry="5" fill="#f6cc69"/></g>
 <g class="wideleaf"><path d="M9 46Q30 -4 109 15Q88 57 9 46Z" fill="#789b64" stroke="#436849" stroke-width="2"/><path d="M12 45Q48 27 99 18M49 31L44 18M66 26L79 36" fill="none" stroke="#c0c98e"/></g>
 <g class="eaves"><path d="M11 32L32 14L104 9L113 23L30 36Z" fill="#54576a" stroke="#383a48" stroke-width="2"/><path d="M29 37L108 24" stroke="#b1946d" stroke-width="4"/><path class="lamp" d="M90 32h9v12h-9z" fill="#ffdd8c"/></g>
-</svg><div class="butterflies"><i><em></em></i><i><em></em></i><i><em></em></i></div></div><header><div class="header-lead"><strong>에코 트레킹</strong></div><div class="header-actions"><button type="button" id="accountBtn" class="cloud-chip">계정 · 복구</button><button type="button" id="exitAppBtn">앱 종료</button></div></header><div class="sub-back-bar" id="backBar" hidden><button type="button" id="backNav" aria-label="뒤로 가기">← 뒤로</button></div><label class="scene-picker">장면 미리보기 <select id="sceneMode"><option value="auto">현재 시간</option><option value="morning">아침 · 꽃밭</option><option value="forest">점심·오후 · 숲</option><option value="night">저녁·새벽 · 산장</option></select></label><label class="scene-picker weather-picker">날씨 미리보기 <select id="weatherMode"><option value="clear">맑음</option><option value="cloud">구름</option><option value="rain">가벼운 비</option><option value="snow">가벼운 눈</option><option value="storm">뇌우 예보</option><option value="downpour">호우 예보</option><option value="blizzard">대설 예보</option></select></label><p id="forecast" role="status" hidden></p><section id="panel"></section><p id="notice" class="relay" role="status" hidden></p><nav id="tabs"></nav><dialog id="accountModal" class="cloud-dialog" aria-labelledby="accountTitle"></dialog></main><script src="tracking-map.js"></script><script src="tracking.js"></script><script>
+</svg><div class="butterflies"><i><em></em></i><i><em></em></i><i><em></em></i></div></div><header><div class="header-lead"><strong>에코 트레킹</strong></div><div class="header-actions"><button type="button" id="accountBtn" class="cloud-chip">계정 · 복구</button><button type="button" id="exitAppBtn">앱 종료</button></div></header><label class="scene-picker">장면 미리보기 <select id="sceneMode"><option value="auto">현재 시간</option><option value="morning">아침 · 꽃밭</option><option value="forest">점심·오후 · 숲</option><option value="night">저녁·새벽 · 한옥</option></select></label><label class="scene-picker weather-picker">날씨 미리보기 <select id="weatherMode"><option value="clear">맑음</option><option value="cloud">구름</option><option value="rain">가벼운 비</option><option value="snow">가벼운 눈</option><option value="storm">뇌우 예보</option><option value="downpour">호우 예보</option><option value="blizzard">대설 예보</option></select></label><p id="forecast" role="status" hidden></p><section id="panel"></section><p id="notice" class="relay" role="status" hidden></p><nav id="tabs"></nav><dialog id="accountModal" class="cloud-dialog" aria-labelledby="accountTitle"></dialog></main><script src="tracking-map.js"></script><script src="tracking.js"></script><script>
 (() => {
   const panel = document.getElementById('panel');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -219,7 +219,7 @@ function updateScene(){ if(document.body.classList.contains("departed")) return;
 sceneMode.addEventListener('change',updateScene);
 updateScene();
 setInterval(updateScene,30000);
-</script><dialog id="exitAsk" aria-labelledby="exitQuestion"><form method="dialog"><strong id="exitQuestion">산행을 마치고 나갈까요?</strong><menu><button value="cancel" autofocus>계속 걷기</button><button value="finish">마치고 나가기</button></menu></form></dialog>
+</script><dialog id="exitAsk" aria-labelledby="exitQuestion"><form method="dialog"><strong id="exitQuestion">산행을 마치고 나갈까요?</strong><menu><button value="cancel">계속 걷기</button><button value="finish">마치고 나가기</button></menu></form></dialog>
 <script>
 const leaveButton=document.getElementById('leave');
 const exitAsk=document.getElementById('exitAsk');
@@ -302,14 +302,7 @@ function farewell(){
         light.className='window-light';
         light.setAttribute('aria-hidden','true');
         field.append(light);
-        const place=()=>{
-          const host=field.closest("main"), box=host.getBoundingClientRect(), local=field.getBoundingClientRect(); const w=Math.max(host.clientWidth,host.clientHeight*2), h=w/2;
-          Object.assign(light.style,{left:(box.left-local.left+(host.clientWidth-w)/2+w*.844)+'px',top:(box.top-local.top+(host.clientHeight-h)/2+h*.524)+'px',width:(w*.029)+'px',height:(h*.066)+'px'});
-        };
-        place();
-        const observer=new ResizeObserver(place);
-        observer.observe(field);
-        field.cleanupLanding=()=>observer.disconnect();
+        fitNightWindow(field, light);
       }
       heading.textContent='오늘도 잘 걸었어요.';
       heading.tabIndex=-1;
@@ -321,20 +314,17 @@ function farewell(){
       actions.className='farewell-actions';
       const back=document.createElement('button');
       back.id='reopen';
-      back.textContent='처음 화면으로';
+      back.textContent='뒤로 가기';
       back.onclick=returnHome;
-      const quit=document.createElement('button');
-      quit.id='closeApp';
-      quit.textContent='앱 닫기';
-      quit.onclick=()=>send('closeApp');
-      actions.append(back,quit);
+      actions.append(back);
       panel.append(actions);
     });
     return;
   }
-  panel.innerHTML='<div class="dialface farewell" aria-hidden="true">'+ornament+'<div class="butterflies"><i><em></em></i></div></div><h1 tabindex="-1">'+(walked?'오늘도 잘 걸었어요.':'다음에 또 만나요.')+'</h1>'+(walked?'<p>이번 산행 · '+elapsed+'</p>':'')+'<div class="farewell-actions"><button id="reopen">처음 화면으로</button><button id="closeApp">앱 닫기</button></div>';
+  panel.innerHTML='<div class="dialface farewell" aria-hidden="true">'+ornament+'<div class="butterflies"><i><em></em></i></div></div><h1 tabindex="-1">'+(walked?'오늘도 잘 걸었어요.':'다음에 또 만나요.')+'</h1>'+(walked?'<p>이번 산행 · '+elapsed+'</p>':'')+'<div class="farewell-actions"><button id="reopen">뒤로 가기</button></div>';
+  if(scene==='night') fitNightWindow(panel.querySelector('.dialface'), panel.querySelector('.window-light'));
   panel.querySelector('h1').focus();
-  addPartingSmiles();document.getElementById('reopen').onclick=returnHome;document.getElementById('closeApp').onclick=()=>send('closeApp');
+  addPartingSmiles();document.getElementById('reopen').onclick=returnHome;
 }
 function returnHome(){farewellFaces(false);panel.querySelector(".dialface")?.cleanupLanding?.();lastWalk=null;document.body.classList.remove('departed');updateScene();tab=0;show();updateStatus();(document.getElementById('accountBtn')||document.querySelector('#tabs button'))?.focus();}
 if(leaveButton)leaveButton.onclick=()=>{if(pending || exitAsk.open)return;if(hike){exitAsk.returnValue='';exitAsk.showModal();}else if(group){finishHike(true);}else farewell();};
@@ -373,4 +363,4 @@ exitAsk.addEventListener('close',()=>{if(exitAsk.returnValue==='finish')finishHi
  });
  home.insertAdjacentHTML('beforeend','<span class="teaser"><svg viewBox="0 0 36 40"><use class="wet-imp" href="#imp-drop"/><use class="cold-imp" href="#imp-snow"/></svg></span>');
 })();
-</script></html>
+</script><script src="storybook-night.js"></script></html>

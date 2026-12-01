@@ -143,6 +143,34 @@ final class HikeStore extends SQLiteOpenHelper {
         }
     }
 
+    JSONArray mountainPoints(String mountain) throws JSONException {
+        JSONArray points = new JSONArray();
+        if (mountain == null || mountain.isEmpty()) return points;
+        SQLiteDatabase db = getReadableDatabase();
+        int total = 0;
+        try (Cursor cnt = db.rawQuery(
+                "SELECT COUNT(*) FROM fix f JOIN hike h ON f.hike=h.id WHERE h.mountain=?",
+                new String[]{mountain})) {
+            if (cnt.moveToFirst()) total = cnt.getInt(0);
+        }
+        if (total == 0) return points;
+        int stride = Math.max(1, total / 2400);
+        int idx = 0;
+        try (Cursor rows = db.rawQuery(
+                "SELECT f.lon, f.lat FROM fix f JOIN hike h ON f.hike=h.id WHERE h.mountain=? ORDER BY h.id, f.seq",
+                new String[]{mountain})) {
+            while (rows.moveToNext()) {
+                if (idx % stride == 0) {
+                    double lon = Math.round(rows.getDouble(0) * 1e5d) / 1e5d;
+                    double lat = Math.round(rows.getDouble(1) * 1e5d) / 1e5d;
+                    points.put(new JSONArray().put(lon).put(lat));
+                }
+                idx++;
+            }
+        }
+        return points;
+    }
+
     int[] syncCounts() {
         int total = 0;
         int synced = 0;

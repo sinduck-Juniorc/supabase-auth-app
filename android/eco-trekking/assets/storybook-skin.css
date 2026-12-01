@@ -1,0 +1,869 @@
+/* 앱의 기존 조작 영역과 자전축 위에 적용할 버튼 스타일 */
+:root {
+  --storybook-edge: #36593b;
+  --storybook-ring: #36593bb3;
+  --storybook-echo: #fff9df;
+}
+html[data-scene="morning"] { --storybook-edge: #2b537d; --storybook-ring: #2b537da6; }
+html[data-scene="night"] { --storybook-edge: #344459; --storybook-ring: #9abfca8c; --storybook-echo: #ffe8a8; }
+
+#action.hike-control {
+  background: transparent;
+  text-shadow: none;
+  color: #fff9e9;
+  touch-action: manipulation;
+}
+#action.hike-control::before { border: 1px solid var(--storybook-ring); }
+#action.hike-control .globe-face { display: block; }
+#action.hike-control:not(.running) .globe-axis { animation: none; transform: rotateY(20deg); }
+#action.hike-control:not(.running) .globe-axis > i { visibility: hidden; }
+#action.hike-control :is(small, .storybook-action-label) {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.4px var(--storybook-edge);
+}
+#action.hike-control small { color: #fff7e4; font-weight: 750; }
+#action.hike-control .storybook-action-label { -webkit-text-stroke-width: 3px; }
+html[data-scene] #action.hike-control small.echo-lit {
+  color: var(--storybook-echo);
+  text-shadow: none;
+  -webkit-text-stroke-width: 3px;
+}
+#action.hike-control small.echo-lit::before { content: none; }
+
+/* 장면별 그림은 경선과 같은 축에 붙는다. */
+.story-button__scene-object {
+  position: absolute;
+  top: var(--object-height);
+  left: 50%;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 50%;
+  transform-style: preserve-3d;
+  transform: translate(-50%, -50%) rotateY(var(--object-angle)) translateZ(var(--object-depth));
+  background: var(--object-glow, radial-gradient(circle, #ffe5a74d, #ffe5a700 68%));
+}
+.story-button__scene-object:nth-of-type(1) { --object-angle: 27deg; --object-height: 19%; --object-depth: 2.8rem; }
+.story-button__scene-object:nth-of-type(2) { --object-angle: 99deg; --object-height: 29%; --object-depth: 3.55rem; }
+.story-button__scene-object:nth-of-type(3) { --object-angle: 171deg; --object-height: 73%; --object-depth: 3.6rem; }
+.story-button__scene-object:nth-of-type(4) { --object-angle: 243deg; --object-height: 83%; --object-depth: 2.65rem; }
+.story-button__scene-object:nth-of-type(5) { --object-angle: 315deg; --object-height: 39%; --object-depth: 3.85rem; }
+.story-button__scene-object::before, .story-button__scene-object::after {
+  content: "";
+  position: absolute;
+  inset: var(--object-inset, .375rem);
+  backface-visibility: hidden;
+  clip-path: var(--object-shape, polygon(50% 0, 61% 34%, 98% 36%, 69% 58%, 79% 94%, 50% 73%, 21% 94%, 31% 58%, 2% 36%, 39% 34%));
+}
+.story-button__scene-object::before {
+  background: var(--object-front, radial-gradient(circle, #fff7ce, #ffe290 58%, #e5ae55 100%));
+}
+.story-button__scene-object::after {
+  transform: rotateY(180deg);
+  background: var(--object-back, radial-gradient(circle, #ffe6a7, #d9a955 80%));
+  opacity: .7;
+}
+[data-scene="morning"] #action .globe-face {
+  --object-inset: .24rem;
+  --object-shape: polygon(3% 54%, 24% 59%, 33% 47%, 52% 38%, 55% 23%, 64% 13%, 78% 11%, 88% 19%, 91% 32%, 100% 39%, 91% 46%, 88% 65%, 78% 78%, 62% 86%, 44% 87%, 29% 80%, 18% 71%);
+  --object-front: radial-gradient(circle at 77% 30%, #362624 0 4%, transparent 6%), radial-gradient(ellipse at 48% 64%, #cb846e 0 21%, transparent 24%), linear-gradient(145deg, #fff4d6 44%, #f9c199 80%, #e8a27f);
+  --object-back: linear-gradient(150deg, #f4d0b3, #bb6e58);
+  --object-glow: radial-gradient(circle, #fff3d35c, transparent 68%);
+}
+[data-scene="forest"] #action .globe-face {
+  --object-inset: .24rem;
+  --object-shape: polygon(18% 98%, 32% 74%, 7% 70%, 0% 56%, 21% 58%, 37% 67%, 44% 57%, 24% 50%, 15% 36%, 35% 39%, 49% 49%, 55% 41%, 38% 26%, 35% 14%, 50% 20%, 60% 34%, 66% 26%, 59% 13%, 61% 3%, 71% 17%, 89% 2%, 82% 25%, 98% 22%, 90% 35%, 72% 35%, 63% 46%, 100% 41%, 89% 56%, 57% 55%, 48% 65%, 82% 64%, 72% 78%, 42% 74%, 25% 100%);
+  --object-front: linear-gradient(150deg, #eff6bb 10%, #cced8d 48%, #81c65e 78%, #4f933f);
+  --object-back: linear-gradient(150deg, #c5dc8c, #529352);
+  --object-glow: radial-gradient(circle, #cff38445, transparent 68%);
+}
+
+/* 산행 화면의 안내 행과 통계는 통째로 나무판 위에 올린다. */
+main[data-tab] header,
+main[data-tab] .map-note,
+main[data-tab="3"] #historySummary,
+main[data-tab="3"] .history-entry,
+main[data-tab="3"] .cloud-banner,
+main[data-tab="2"] .app-actions button.storybook-group-action,
+main[data-tab]:not([data-tab="0"]) #panel > .panel-head > h1,
+main[data-tab]:not([data-tab="0"]) #panel > .mountain-picker,
+main[data-tab="3"] .scene-picker,
+main[data-tab="0"] :is(.scene-picker, .stats, .relay, #forecast:not([hidden]), #reopen) {
+  position: relative;
+  border: 1px solid var(--home-wood-edge, #73502d);
+  border-radius: 11px 9px 10px 12px;
+  background:
+    repeating-radial-gradient(ellipse at -8% 100%, var(--home-wood-grain, #865c3827) 0 1px, transparent 2px 8px),
+    linear-gradient(155deg, var(--home-wood-start, #d6a973), var(--home-wood-light, #dcb983) 34%, var(--home-wood-end, #bc874e));
+  box-shadow: var(--home-wood-shadow, inset 0 1px 2px #fff3ce9c, inset 0 -3px #81573245, 0 3px #6a4a2c, 0 5px 8px #1b241f6b);
+  color: var(--home-wood-ink, #382615);
+  text-shadow: var(--home-panel-letters, none);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+main[data-tab="0"] .stats small { color: #513921; font-weight: 650; }
+main[data-tab="0"] .stats {
+  background:
+    repeating-radial-gradient(ellipse at -8% 100%, #865c3812 0 1px, transparent 2px 8px),
+    linear-gradient(155deg, #d6a973, #dcb983 34%, #c28f57);
+  box-shadow: inset 0 1px 2px #fff3ce92, inset 0 -2px #81573232, 0 2px #865f3b, 0 3px 6px #1b241f36;
+}
+main[data-tab="0"] .stats div + div { border-color: #78532d80; }
+main[data-tab] header :is(#accountBtn, #exitAppBtn),
+main[data-tab] #backNav,
+main[data-tab="0"] #closeApp,
+main:is([data-tab="0"], [data-tab="3"]) .scene-picker select {
+  background: #efcf9e;
+  color: #382615;
+  border-color: #936c43;
+  text-shadow: none;
+  box-shadow: inset 0 1px #fff0cb;
+}
+main:is([data-tab="0"], [data-tab="3"]) .scene-picker option { color: #382615; background: #f5dfbc; }
+main[data-tab="0"] .home-place-picker select,
+main[data-tab]:not([data-tab="0"]) .mountain-picker select {
+  border-color: #73502d;
+  background:
+    repeating-radial-gradient(ellipse at -8% 100%, #865c3827 0 1px, transparent 2px 8px),
+    linear-gradient(155deg, #d6a973, #dcb983 34%, #bc874e);
+  box-shadow: inset 0 1px 2px #fff3ce9c, inset 0 -2px #81573245, 0 2px #6a4a2c, 0 3px 5px #1b241f5c;
+  color: #382615;
+  text-shadow: none;
+}
+main[data-tab="0"] .home-place-picker option,
+main[data-tab]:not([data-tab="0"]) .mountain-picker option { color: #382615; background: #f5dfbc; }
+main:is([data-tab="0"], [data-tab="3"]) .scene-picker { padding-left: 35px; font-weight: 650; }
+main[data-tab]:not([data-tab="0"]) #panel > .panel-head > h1 {
+  display: table;
+  padding: 5px 12px 6px 37px;
+}
+main[data-tab]:not([data-tab="0"]) #panel > .mountain-picker {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px;
+  padding: 5px 8px;
+  font-size: 14px;
+}
+main[data-tab]:not([data-tab="0"]) #panel > .mountain-picker select { min-width: 0; width: 100%; }
+main[data-tab] .map-card:has(+ .map-note) { margin-bottom: 7px; }
+main[data-tab] .map-note {
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 650;
+}
+main[data-tab] .map-note span { white-space: nowrap; }
+main[data-tab] .map-note small {
+  flex-basis: 100%;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: inherit;
+  opacity: .88;
+}
+main[data-tab] .map-note small:empty { display: none; }
+main[data-tab="3"] #historySummary { word-break: keep-all; }
+main[data-tab="3"] .history-list {
+  --record-height: 58px;
+  --record-gap: 8px;
+  min-height: 0;
+  align-content: start;
+  gap: var(--record-gap);
+  max-height: min(calc(5 * var(--record-height) + 4 * var(--record-gap) + 3px), max(132px, calc(100svh - 360px)));
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  padding: 0 4px 3px 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--home-wood-edge, #996e46) transparent;
+}
+main[data-tab="3"] .history-entry {
+  min-width: 0;
+  min-height: var(--record-height);
+  gap: 2px;
+  padding: 8px 35px 8px 12px;
+  line-height: 1.32;
+  touch-action: manipulation;
+}
+main[data-tab="3"] .history-list:focus-visible { outline: 2px solid #e1c991; outline-offset: 2px; border-radius: 10px; }
+main[data-tab="3"] .history-entry:focus-visible { outline-offset: -3px; }
+main[data-tab="3"] .history-entry > b { font-size: 15px; }
+main[data-tab="3"] .history-entry > span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+main[data-tab="3"] .history-entry::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 4px);
+  right: 15px;
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  opacity: .75;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+main[data-tab="3"] #loginFromHistoryBtn {
+  display: table;
+  min-height: 44px;
+  margin: 0 0 10px auto;
+  padding: 6px 12px;
+  border: 1px solid #d7c38a;
+  background: #2f5947;
+  color: #fff9e6;
+  font-size: 13px;
+  font-weight: 650;
+}
+main[data-tab] .map-note :is(.trail-key, .route-key)::before { box-shadow: 0 0 0 1px #2b3f3875; }
+html[data-scene="forest"] main[data-tab] .map-note .raw-key::before { border-color: #647585; }
+main[data-tab="2"] .app-actions button.storybook-group-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 14px;
+  font-weight: 750;
+  touch-action: manipulation;
+}
+.storybook-group-action .storybook-face { width: 23px; height: 16px; }
+.storybook-group-action:active .storybook-face::after {
+  width: 5px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+main[data-tab="2"] .storybook-group-guide {
+  position: relative;
+  padding-top: 29px;
+}
+.storybook-group-guide > p {
+  font-size: clamp(13px, 4vw, 16px);
+  line-height: 1.65;
+  word-break: keep-all;
+}
+.storybook-guide-face {
+  position: absolute;
+  top: 10px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 19px;
+  pointer-events: none;
+}
+.storybook-guide-face--left { left: 13px; transform: rotate(-9deg); }
+.storybook-guide-face--right { right: 13px; transform: rotate(9deg); }
+.storybook-guide-face .storybook-face { color: #fae6bd; --cheek: #e89a7d; }
+.storybook-guide-face--right .storybook-face::after {
+  width: 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+main[data-tab="0"] :is(.relay, #forecast:not([hidden]), #reopen) { padding-right: 39px; }
+
+main[data-tab="0"] :is(.scene-picker, .stats, .relay, #forecast, #reopen)::after,
+main[data-tab="3"] .scene-picker::after,
+main[data-tab]:not([data-tab="0"]) #panel > .panel-head > h1::after,
+main[data-tab] .header-lead::before {
+  --face-eyes:
+    radial-gradient(circle at 32% 38%, var(--face-ink, #634127) 0 1.4px, transparent 2px),
+    radial-gradient(circle at 68% 38%, var(--face-ink, #634127) 0 1.4px, transparent 2px);
+  --face-mouth: radial-gradient(ellipse at 50% -13%, transparent 0 43%, var(--face-ink, #634127) 50% 67%, transparent 74%);
+  content: "";
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  width: 23px;
+  height: 17px;
+  background:
+    var(--face-eyes),
+    radial-gradient(circle at 13% 66%, #a9523e91 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 87% 66%, #a9523e91 0 1.5px, transparent 2.2px),
+    var(--face-mouth) center 70% / 8px 5px no-repeat;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+main[data-tab] .header-lead::before {
+  position: static;
+  flex: 0 0 20px;
+  transform: rotate(-8deg);
+}
+main:is([data-tab="0"], [data-tab="3"]) .scene-picker::after,
+main[data-tab]:not([data-tab="0"]) #panel > .panel-head > h1::after { left: 7px; right: auto; }
+main:is([data-tab="0"], [data-tab="3"]) .scene-picker:not(.weather-picker)::after {
+  --face-eyes:
+    radial-gradient(circle at 32% 40%, #634127 0 1.4px, transparent 2px),
+    radial-gradient(ellipse at 69% 41%, #634127 0 46%, transparent 70%) 15px 6px / 5px 2px no-repeat;
+}
+main[data-tab="0"] .weather-picker::after {
+  --face-mouth: radial-gradient(ellipse, transparent 0 38%, #634127 48% 63%, transparent 74%);
+  transform: translateY(-50%) rotate(8deg);
+}
+main[data-tab="0"] .stats::after {
+  --face-mouth: radial-gradient(ellipse at 53% -8%, var(--face-ink, #634127) 0 54%, transparent 68%);
+  top: 9px;
+  right: 13px;
+  transform: rotate(-6deg);
+}
+main[data-tab="0"] :is(.relay, #forecast)::after { transform: translateY(-50%) rotate(10deg); }
+@media (max-width: 345px) {
+  main[data-tab] header { padding-inline: 9px; }
+  main[data-tab] .header-lead { gap: 4px; }
+  main[data-tab] .header-lead::before { flex-basis: 16px; }
+}
+
+main #viewMountain.storybook-sign {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  gap: .48rem;
+  min-height: 44px;
+  max-width: 100%;
+  padding: .36rem .67rem;
+  border: 1px solid #73502d;
+  border-radius: 10px 8px 9px 11px;
+  background:
+    radial-gradient(circle at 5% 60%, #7d5432 0 1px, transparent 2px),
+    radial-gradient(circle at 96% 43%, #7d5432 0 1px, transparent 2px),
+    repeating-radial-gradient(ellipse at -8% 100%, #865c3827 0 1px, transparent 2px 8px),
+    linear-gradient(155deg, #d6a973, #dcb983 34%, #bc874e);
+  box-shadow: inset 0 1px 2px #fff3ce9c, inset 0 -3px #81573245, 0 3px #6a4a2c, 0 5px 8px #1b241f6b;
+  color: #382615;
+  font-size: 14px;
+  font-weight: 750;
+  text-shadow: none;
+  touch-action: manipulation;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+  vertical-align: top;
+  word-break: keep-all;
+}
+main #viewMountain.storybook-sign::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 9px;
+  width: 19px;
+  height: 9px;
+  border-radius: 12% 88% 13% 83%;
+  background: linear-gradient(23deg, transparent 45%, #4d6543 48% 52%, transparent 55%), linear-gradient(145deg, #b9c881, #6e8b50 68%, #456341);
+  transform: rotate(-24deg);
+  pointer-events: none;
+}
+main #viewMountain.storybook-sign:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 3px #fff4cb90, inset 0 -2px #81573245, 0 1px #6a4a2c, 0 2px 4px #1b241f70;
+}
+
+.storybook-face {
+  --cheek: #a5503d9c;
+  display: inline-block;
+  flex: none;
+  position: relative;
+  width: 30px;
+  height: 19px;
+  color: #66442c;
+  background:
+    radial-gradient(circle at 16% 66%, var(--cheek) 0 1.9px, transparent 2.5px),
+    radial-gradient(circle at 84% 66%, var(--cheek) 0 1.9px, transparent 2.5px),
+    radial-gradient(circle at 33% 38%, currentColor 0 1.5px, transparent 2.1px),
+    radial-gradient(circle at 67% 38%, currentColor 0 1.5px, transparent 2.1px);
+  pointer-events: none;
+}
+.storybook-face::after {
+  content: "";
+  position: absolute;
+  top: 49%;
+  left: 50%;
+  width: 8px;
+  height: 5px;
+  border-bottom: 1.5px solid currentColor;
+  border-radius: 0 0 60% 66%;
+  transform: translateX(-50%);
+}
+.storybook-sign .storybook-face { transform: rotate(-7deg); }
+:is(.storybook-sign, .storybook-bookmark):active .storybook-face::after {
+  width: 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+main #tabs {
+  background: transparent;
+  border-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+main #tabs button.storybook-bookmark {
+  display: flex;
+  position: relative;
+  isolation: isolate;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: 0;
+  padding: 2px 4px 4px;
+  background: none;
+  box-shadow: none;
+  color: #473020;
+  font-size: 14px;
+  line-height: 1.13;
+  text-shadow: none;
+  touch-action: manipulation;
+}
+.storybook-bookmark::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 1px max(5px, calc((100% - 63px) / 2)) 2px;
+  border: 1px solid #bb935e;
+  border-radius: 3px 6px 4px 4px;
+  background:
+    linear-gradient(46deg, #a57f58, #ffdfab 45%, #745333 49%, #e5c592 55%) top right / 9px 9px no-repeat,
+    repeating-linear-gradient(5deg, #a37c480c 0 1px, transparent 2px 4px),
+    linear-gradient(133deg, #fff0cb, #f0d8a9 67%, #d2ab75);
+  box-shadow: inset 0 0 0 2px #fff4ce86, 0 2px #957048, 0 3px 5px #291d1470;
+  transform: rotate(5deg);
+  transition: transform 170ms ease;
+  pointer-events: none;
+}
+.storybook-bookmark .storybook-face {
+  --cheek: #c5756d88;
+  width: 24px;
+  height: 15px;
+  color: #75513a;
+}
+.storybook-bookmark .storybook-face::after { width: 6px; height: 4px; }
+.storybook-bookmark::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: max(9px, calc((100% - 49px) / 2));
+  width: 8px;
+  height: 13px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 77%, 0 100%);
+  background: linear-gradient(90deg, #824a43, #b86a56 38% 70%, #84483c);
+  transform: rotate(-10deg);
+  pointer-events: none;
+}
+.storybook-bookmark[aria-current="page"]::before { border-color: #815631; background-color: #f5dbab; box-shadow: inset 0 0 0 2px #9d724e5c, 0 2px #957048; }
+.storybook-bookmark > span:last-child { position: relative; }
+.storybook-bookmark[aria-current="page"] > span:last-child::after {
+  content: "";
+  position: absolute;
+  inset-inline: 4px;
+  bottom: -2px;
+  height: 2px;
+  border-radius: 4px;
+  background: currentColor;
+}
+.storybook-bookmark--hike::before {
+  border-color: #85906a;
+  background: linear-gradient(46deg, #9b9f73, #f2ebc8 45%, #787e57 49%, #d9daba 55%) top right / 9px 9px no-repeat,
+    repeating-linear-gradient(5deg, #62764c0c 0 1px, transparent 2px 4px),
+    linear-gradient(135deg, #f5efce, #e5e8bd 74%, #bcc897);
+  box-shadow: inset 0 0 0 2px #fff7d58e, 0 2px #778659, 0 3px 5px #283b2670;
+  transform: rotate(-5deg);
+}
+.storybook-bookmark--hike::after {
+  background: linear-gradient(90deg, #476044, #778e59 38% 71%, #4c6441);
+}
+.storybook-bookmark--hike .storybook-face { color: #526440; --cheek: #b984687f; }
+.storybook-bookmark--hike[aria-current="page"]::before {
+  border-color: #435d39;
+  box-shadow: inset 0 0 0 2px #66804e80, 0 2px #546c45, 0 3px 5px #283b2670;
+}
+.storybook-bookmark--map {
+  --tab-edge: #647e8b;
+  --tab-paper: #e6eeea;
+  --tab-shade: #a0bec7;
+  --tab-ribbon: #426b82;
+  --tab-turn: 3deg;
+}
+.storybook-bookmark--group {
+  --tab-edge: #87728b;
+  --tab-paper: #f5e6ee;
+  --tab-shade: #cdb3d1;
+  --tab-ribbon: #775983;
+  --tab-turn: -3deg;
+}
+:is(.storybook-bookmark--map, .storybook-bookmark--group)::before {
+  border-color: var(--tab-edge);
+  background:
+    linear-gradient(46deg, var(--tab-shade), var(--tab-paper) 46%, var(--tab-edge) 50%, var(--tab-shade) 56%) top right / 9px 9px no-repeat,
+    repeating-linear-gradient(5deg, #4b3a380e 0 1px, transparent 2px 4px),
+    linear-gradient(135deg, #fff8e3, var(--tab-paper) 58%, var(--tab-shade));
+  box-shadow: inset 0 0 0 2px #fff8e68e, 0 2px var(--tab-edge), 0 3px 5px #283b2670;
+  transform: rotate(var(--tab-turn));
+}
+:is(.storybook-bookmark--map, .storybook-bookmark--group)::after { background: var(--tab-ribbon); }
+:is(.storybook-bookmark--map, .storybook-bookmark--group)[aria-current="page"]::before {
+  border-color: var(--tab-ribbon);
+  box-shadow: inset 0 0 0 2px var(--tab-edge), 0 2px var(--tab-ribbon);
+}
+.storybook-bookmark:active::before { transform: perspective(200px) translateY(1px) rotate(2deg) rotateX(17deg); }
+main :is(#action.hike-control, #viewMountain.storybook-sign, #tabs .storybook-bookmark):focus-visible {
+  outline: 2px solid #fff1c7;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px #24392e;
+}
+@media (prefers-reduced-motion: reduce) {
+  main #viewMountain.storybook-sign, .storybook-bookmark::before { transition: none; }
+  main #viewMountain.storybook-sign:active { transform: none; }
+  .storybook-bookmark:active::before { transform: rotate(5deg); }
+  .storybook-bookmark--hike:active::before { transform: rotate(-5deg); }
+  :is(.storybook-bookmark--map, .storybook-bookmark--group):active::before { transform: rotate(var(--tab-turn)); }
+}
+@media (forced-colors: active) {
+  #action.hike-control :is(small, .storybook-action-label),
+  html[data-scene] #action.hike-control small.echo-lit { -webkit-text-stroke: 0; }
+  main #tabs button.storybook-bookmark { color: ButtonText; }
+  .storybook-bookmark[aria-current="page"]::before { outline: 2px solid Highlight; }
+}
+
+/* 아침과 새벽에는 패널 가장자리와 표정만 삽화 위에 선명하게 남긴다. */
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] {
+  --home-wood-edge: #c8dfdf75;
+  --home-wood-grain: transparent;
+  --home-wood-start: #17293817;
+  --home-wood-light: #29434e20;
+  --home-wood-end: #101d2a28;
+  --home-wood-shadow: inset 0 1px 0 #c1e0e22c, 0 1px 4px #10182128;
+  --home-wood-ink: #fffaea;
+  --home-panel-letters: 0 1px 2px #111a2ae8, 0 0 2px #172237c9;
+  --face-ink: #bef5e8;
+}
+html[data-scene="morning"] main[data-tab] {
+  --home-wood-edge: #d3eaf597;
+  --home-wood-start: #d2eff41a;
+  --home-wood-light: #6fadd521;
+  --home-wood-end: #193f5a22;
+  --home-wood-shadow: inset 0 1px 0 #e4f8ff50, 0 1px 4px #123a5738;
+  --home-panel-letters: 0 1px 2px #14304be8, 0 0 2px #173651d5;
+  --face-ink: #fff1c9;
+  --panel-inset-top: #d2eff41a;
+  --panel-edge-glint: #fff1d7ee;
+  --panel-edge-reflection: #e3f5fe8a;
+  --panel-edge-outline: #e8f6ff8e;
+  --panel-edge-pressed: #ffedcade;
+}
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] .stats small { color: #fff5df; }
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] .stats div + div { border-color: #c8dfdf65; }
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] header :is(#accountBtn, #exitAppBtn),
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] #backNav,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] #closeApp,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] .mountain-picker select,
+html:is([data-scene="morning"], [data-scene="night"]) main:is([data-tab="0"], [data-tab="3"]) .scene-picker select {
+  background: linear-gradient(145deg, var(--panel-inset-top, #182e4020), var(--home-wood-end));
+  color: var(--home-wood-ink);
+  border-color: var(--home-wood-edge);
+  box-shadow: inset 0 1px #c1e0e22c;
+  text-shadow: var(--home-panel-letters);
+}
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] .mountain-picker option,
+html:is([data-scene="morning"], [data-scene="night"]) main:is([data-tab="0"], [data-tab="3"]) .scene-picker option {
+  background: #303a40;
+  color: #f4ecdb;
+}
+/* 장면의 빛이 닿는 윗면과 안으로 말리는 아랫면을 얇은 가장자리로 표현한다. */
+html:is([data-scene="morning"], [data-scene="night"]) main:is([data-tab="0"], [data-tab="3"]) .scene-picker,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] .map-note,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="3"] #historySummary,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="3"] .history-entry,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="3"] .cloud-banner,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="2"] .storybook-group-action,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab]:not([data-tab="0"]) #panel > .panel-head > h1,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab]:not([data-tab="0"]) #panel > .mountain-picker {
+  --home-wood-edge: var(--panel-edge-outline, #a9c7d285);
+  --home-wood-shadow:
+    inset 1px 1px 0 var(--panel-edge-glint, #ddf4fbd9),
+    inset 3px 3px 5px -2px var(--panel-edge-reflection, #bce6f384),
+    inset -2px -2px 4px #172838ae,
+    0 2px 4px #121b2960;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+html:is([data-scene="morning"], [data-scene="night"]) main:is([data-tab="0"], [data-tab="3"]) .scene-picker:is(:active, :has(> .panel-face[data-reacting])),
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="2"] .storybook-group-action:is(:active, :has(> .panel-face[data-reacting])),
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="3"] .history-entry:active,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab]:not([data-tab="0"]) #panel > .mountain-picker:active {
+  --home-wood-edge: var(--panel-edge-pressed, #c6e7eede);
+  --home-wood-shadow:
+    inset 1px 1px 0 var(--panel-edge-reflection, #d4f0f5a0),
+    inset 3px 3px 4px var(--panel-edge-reflection, #c6e7ee71),
+    inset -2px -2px 5px #162538c8,
+    0 1px 2px #121b2948;
+}
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] #viewMountain.storybook-sign {
+  background:
+    repeating-radial-gradient(ellipse at -8% 100%, var(--home-wood-grain) 0 1px, transparent 2px 8px),
+    linear-gradient(155deg, var(--home-wood-start), var(--home-wood-light) 34%, var(--home-wood-end));
+  color: var(--home-wood-ink);
+  border-color: var(--home-wood-edge);
+  box-shadow: var(--home-wood-shadow);
+  text-shadow: var(--home-panel-letters);
+}
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] #viewMountain.storybook-sign::before { filter: saturate(.55) brightness(.85); }
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] #viewMountain.storybook-sign:active {
+  box-shadow: inset 0 1px 3px #d4e9e55c, 0 1px 3px #1018213b;
+}
+html[data-scene="night"] #tabs .storybook-bookmark::before,
+html[data-scene="night"] #tabs .storybook-bookmark::after {
+  filter: saturate(.57) brightness(.87);
+}
+html[data-scene="night"] .window-light {
+  background: radial-gradient(ellipse, #ffdd9270, #e5ad5a36 62%, transparent 100%);
+  z-index: -1;
+  border-radius: 25%;
+  box-shadow: 0 0 11px #edbe735a;
+  pointer-events: none;
+}
+
+.panel-face { display: none; }
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] .panel-face,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="3"] .scene-picker > .panel-face,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="2"] .storybook-group-action > .panel-face,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="2"] .storybook-guide-face > .panel-face,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab]:not([data-tab="0"]) #panel > .panel-head > h1 > .panel-face,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] .header-lead > .panel-face {
+  display: block;
+  position: absolute;
+  top: calc(50% - 8px);
+  right: 11px;
+  width: 24px;
+  height: 17px;
+  flex: none;
+  color: var(--face-ink);
+  background:
+    radial-gradient(circle at 13% 68%, #ba908c8a 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 87% 68%, #ba908c8a 0 1.5px, transparent 2.2px);
+  filter: drop-shadow(0 1px 1px #152334bf);
+  pointer-events: none;
+}
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] .header-lead > .panel-face,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="2"] .storybook-group-action > .panel-face,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="2"] .storybook-guide-face > .panel-face,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] .storybook-sign > .panel-face {
+  position: relative;
+  top: auto;
+  right: auto;
+}
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] .header-lead > .panel-face { width: 20px; transform: rotate(-9deg); }
+html:is([data-scene="morning"], [data-scene="night"]) main:is([data-tab="0"], [data-tab="3"]) .scene-picker > .panel-face,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab]:not([data-tab="0"]) #panel > .panel-head > h1 > .panel-face { right: auto; left: 6px; }
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] .stats > .panel-face { top: 9px; right: 13px; }
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] .header-lead:has(> .panel-face)::before,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab]:not([data-tab="0"]) #panel > .panel-head > h1:has(> .panel-face)::after,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="3"] .scene-picker:has(> .panel-face)::after,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] :is(.scene-picker, .stats):has(> .panel-face)::after,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="2"] .storybook-group-action:has(> .panel-face) .storybook-face,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="2"] .storybook-guide-face:has(> .panel-face) .storybook-face,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] .storybook-sign:has(> .panel-face) .storybook-face { display: none; }
+.panel-face__eyes {
+  position: absolute;
+  inset: 4px 4px auto;
+  height: 4px;
+  background: radial-gradient(ellipse, currentColor 0 46%, transparent 65%) left center / 5px 4px no-repeat,
+    radial-gradient(ellipse, currentColor 0 46%, transparent 65%) right center / 5px 4px no-repeat;
+  animation: storybook-panel-blink var(--face-period, 9.4s) var(--face-delay, -4s) ease-in-out infinite;
+}
+.panel-face__mouth {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 8px;
+  height: 5px;
+  border-bottom: 1.4px solid currentColor;
+  border-radius: 0 0 75% 70%;
+  transform: translateX(-50%);
+}
+.scene-picker > .panel-face { --face-period: 10.3s; --face-delay: -3.6s; }
+.weather-picker > .panel-face { --face-period: 8.8s; --face-delay: -6.1s; }
+.stats > .panel-face { --face-period: 11.2s; --face-delay: -4.8s; }
+.storybook-sign > .panel-face { --face-period: 10.7s; --face-delay: -7.2s; }
+.storybook-guide-face--left > .panel-face { --face-period: 9s; --face-delay: -4s; }
+.storybook-guide-face--right > .panel-face { --face-period: 10.6s; --face-delay: -7s; }
+.storybook-guide-face--right .panel-face__mouth { width: 5px; border: 1px solid currentColor; border-radius: 50%; }
+.weather-picker .panel-face__mouth { width: 6px; border: 1px solid currentColor; border-radius: 50%; }
+main:has(#action.running) .stats .panel-face__mouth { width: 11px; height: 6px; }
+.panel-face[data-reacting] { animation: storybook-panel-peek 420ms cubic-bezier(.18,.65,.26,1); }
+.panel-face[data-reacting] .panel-face__eyes { animation: none; transform: scale(1.13); }
+.panel-face[data-reacting] .panel-face__mouth { width: 5px; border: 1px solid currentColor; border-radius: 50%; }
+@keyframes storybook-panel-blink {
+  0%, 82%, 86%, 100% { scale: 1 1; }
+  84% { scale: 1 .17; }
+}
+@keyframes storybook-panel-peek {
+  0%, 100% { translate: 0; }
+  31% { translate: 0 -3px; }
+  60% { translate: 0 1px; }
+}
+@media (max-width: 345px) {
+  html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] .header-lead > .panel-face { width: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-face__eyes, .panel-face[data-reacting] { animation: none; transform: none; }
+  html:is([data-scene="morning"], [data-scene="night"]) main:is([data-tab="0"], [data-tab="3"]) .scene-picker,
+  html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] .map-note,
+  html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="3"] #historySummary,
+  html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="3"] .history-entry,
+  html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="3"] .cloud-banner,
+  html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="2"] .storybook-group-action,
+  html:is([data-scene="morning"], [data-scene="night"]) main[data-tab]:not([data-tab="0"]) #panel > .panel-head > h1,
+  html:is([data-scene="morning"], [data-scene="night"]) main[data-tab]:not([data-tab="0"]) #panel > .mountain-picker { transition: none; }
+}
+
+/* 로그인·복구 및 첫 실행 시작 화면: 시간대별 동화 배경과 어울리는 카드 스타일 */
+dialog.cloud-dialog::backdrop {
+  background: rgba(16, 26, 28, .44);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+html[data-scene="forest"] dialog.cloud-dialog {
+  border: 1.5px solid #73502d;
+  border-radius: 18px 16px 17px 19px;
+  background:
+    repeating-radial-gradient(ellipse at -8% 100%, #865c3818 0 1px, transparent 2px 9px),
+    linear-gradient(160deg, #f8efd8f5, #eeddbcf5 55%, #e2c99ef5);
+  box-shadow: inset 0 1px 2px #fff7dea8, inset 0 -3px #81573230, 0 18px 42px #1b241f78;
+  color: #382615;
+}
+html[data-scene="forest"] dialog.cloud-dialog h2 { color: #342110; }
+html[data-scene="forest"] dialog.cloud-dialog p { color: #543b24; }
+html[data-scene="forest"] dialog.cloud-dialog .auth-tabs {
+  background: #d8be92;
+  border: 1px solid #a47e52;
+}
+html[data-scene="forest"] dialog.cloud-dialog .auth-tabs button { color: #573d25; }
+html[data-scene="forest"] dialog.cloud-dialog .auth-tabs button.active {
+  background: #2f5947;
+  color: #fff9e6;
+}
+html[data-scene="forest"] dialog.cloud-dialog .auth-fields input {
+  background: #fffdf7;
+  border-color: #a47e52;
+  color: #2f1f10;
+}
+html[data-scene="forest"] dialog.cloud-dialog .auth-link-btn { color: #3e5b3f !important; }
+html[data-scene="forest"] dialog.cloud-dialog .account-subbox {
+  background: #efe1c4;
+  border-color: #b48f62;
+}
+html[data-scene="forest"] dialog.cloud-dialog .account-subbox summary { color: #382615; }
+html[data-scene="forest"] dialog.cloud-dialog .cloud-modal-actions button {
+  background: #efcf9e;
+  border-color: #936c43;
+  color: #382615;
+}
+html[data-scene="forest"] dialog.cloud-dialog .cloud-modal-actions button.primary {
+  background: linear-gradient(135deg, #386851, #274d3c);
+  border-color: #7d6238;
+  color: #fff9e6;
+}
+html[data-scene="morning"] dialog.cloud-dialog {
+  border: 1px solid #d3eaf5b8;
+  background: linear-gradient(160deg, rgba(24, 58, 84, .88), rgba(18, 44, 66, .92));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 #e4f8ff55, 0 18px 44px rgba(14, 34, 52, .52);
+}
+html[data-scene="night"] dialog.cloud-dialog {
+  border: 1px solid #c8dfdf96;
+  background: linear-gradient(160deg, rgba(22, 32, 48, .88), rgba(15, 22, 35, .93));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 #c1e0e23d, 0 18px 46px rgba(8, 12, 22, .62);
+}
+dialog.cloud-dialog.startup-gate .cloud-modal-actions {
+  flex-direction: column-reverse;
+  align-items: stretch;
+}
+dialog.cloud-dialog.startup-gate .cloud-modal-actions button {
+  width: 100%;
+  min-height: 44px;
+}
+
+/* 코스 지도: 전체 등산로 체크 + 등고선·위성·동화 3단 배경 전환 바 */
+main[data-tab="1"] .park-map-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 6px 0 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--home-wood-edge, #73502d);
+  border-radius: 11px 9px 10px 12px;
+  background:
+    repeating-radial-gradient(ellipse at -8% 100%, var(--home-wood-grain, #865c3827) 0 1px, transparent 2px 8px),
+    linear-gradient(155deg, var(--home-wood-start, #d6a973), var(--home-wood-light, #dcb983) 34%, var(--home-wood-end, #bc874e));
+  box-shadow: var(--home-wood-shadow, inset 0 1px 2px #fff3ce9c, inset 0 -3px #81573245, 0 3px #6a4a2c, 0 5px 8px #1b241f6b);
+  color: var(--home-wood-ink, #382615);
+}
+main[data-tab="1"] .park-trail-check {
+  padding: 6px 10px;
+  min-height: 34px;
+  border-radius: 9px;
+  border: 1px solid #936c43;
+  background: #efcf9e;
+  color: #382615;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-shadow: none;
+  touch-action: manipulation;
+}
+main[data-tab="1"] .park-trail-check.checked {
+  background: linear-gradient(135deg, #325e49, #244738);
+  border-color: #d9c48c;
+  color: #fff9e6;
+}
+main[data-tab="1"] .park-base-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(56, 38, 21, .16);
+}
+main[data-tab="1"] .park-base-switch button {
+  padding: 5px 9px;
+  min-height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-shadow: inherit;
+  touch-action: manipulation;
+}
+main[data-tab="1"] .park-base-switch button.active {
+  background: #fff8e6;
+  color: #2f2012;
+  text-shadow: none;
+  box-shadow: 0 1px 3px rgba(24, 18, 10, .28);
+}
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="1"] .park-map-bar {
+  --home-wood-edge: var(--panel-edge-outline, #a9c7d285);
+  --home-wood-shadow:
+    inset 1px 1px 0 var(--panel-edge-glint, #ddf4fbd9),
+    inset 3px 3px 5px -2px var(--panel-edge-reflection, #bce6f384),
+    inset -2px -2px 4px #172838ae,
+    0 2px 4px #121b2960;
+}
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="1"] .park-trail-check:not(.checked) {
+  background: linear-gradient(145deg, var(--panel-inset-top, #182e4020), var(--home-wood-end));
+  border-color: var(--home-wood-edge);
+  color: var(--home-wood-ink);
+  text-shadow: var(--home-panel-letters);
+}
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="1"] .park-base-switch {
+  background: rgba(12, 22, 34, .34);
+}
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="1"] .park-base-switch button.active {
+  background: rgba(255, 246, 218, .92);
+  color: #233340;
+}
