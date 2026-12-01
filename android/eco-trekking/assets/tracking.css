@@ -46,6 +46,9 @@ main nav button {padding-inline:7px;min-width:0}
 .pin {font-variant-numeric:tabular-nums;letter-spacing:.15em}
 #joinDetails {display:grid;justify-items:start;gap:10px;margin-top:14px}
 #joinDetails label {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.join-device-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%}
+.rescan-btn {padding:7px 11px;font-size:13.5px;border-radius:10px;font-weight:600;white-space:nowrap}
+.scan-state-note {display:block;font-size:12.5px;line-height:1.45;opacity:.92;margin:-2px 0 2px}
 .map-card {margin:12px 0 18px;border-radius:18px;overflow:hidden;background:#223834;
   border:1px solid #ffffff60;color:#fffdf4;contain:content}
 .map-frame {position:relative;overflow:hidden}
@@ -79,9 +82,10 @@ main #backNav {
   font-size:13px;padding:7px 12px;border-radius:10px;font-weight:600;line-height:1.1;white-space:nowrap;flex-shrink:0;
 }
 main #accountBtn,
+main #logoutBtn,
 main #exitAppBtn {
   background:#233e41dc;color:#fffdf4;border:1px solid #ffffff55;
-  font-size:13px;padding:7px 11px;border-radius:10px;font-weight:600;line-height:1.1;white-space:nowrap;
+  font-size:13px;padding:7px 10px;border-radius:10px;font-weight:600;line-height:1.1;white-space:nowrap;
 }
 main #accountBtn.cloud-on {
   background:linear-gradient(135deg,#2a4f42,#1e3b32);border-color:#d9c48c;color:#fff8e0;
@@ -89,6 +93,7 @@ main #accountBtn.cloud-on {
 body.departed .sub-back-bar,
 body.departed #backNav,
 body.departed #accountBtn,
+body.departed #logoutBtn,
 body.departed #exitAppBtn {display:none!important}
 .cloud-dialog {
   width:min(420px,92vw);max-height:88dvh;overflow-y:auto;border:1px solid #d7c79c88;border-radius:22px;padding:20px;
@@ -139,9 +144,13 @@ body.departed #exitAppBtn {display:none!important}
   padding:11px 14px;margin:8px 0 12px;border-radius:15px;
   background:#213a3bd9;border:1px solid #ffffff4a;font-size:13px;line-height:1.45;
 }
+.cloud-banner-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .cloud-banner button {
   background:#2f5947;color:#fff9e6;border:1px solid #d7c38a;
   padding:6px 12px;font-size:13px;border-radius:10px;font-weight:600;
+}
+.cloud-banner button.secondary {
+  background:#233e41dc;color:#fffdf4;border:1px solid #ffffff55;
 }
 .sync-pill {
   display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;

@@ -23,7 +23,9 @@ $unsigned = Join-Path $work 'unsigned.apk'
 $aligned = Join-Path $work 'aligned.apk'
 $signed = Join-Path $work 'signed.apk'
 $key = Join-Path $build 'eco-trekking-debug.keystore'
-$apk = Join-Path $build 'EcoTrekking-0.4.0.apk'
+$manifest = [xml][IO.File]::ReadAllText((Join-Path $PSScriptRoot 'AndroidManifest.xml'))
+$version = $manifest.DocumentElement.GetAttribute('versionName', 'http://schemas.android.com/apk/res/android')
+$apk = Join-Path $build "EcoTrekking-$version.apk"
 
 function Run([string]$executable, [string[]]$arguments) {
     & $executable @arguments

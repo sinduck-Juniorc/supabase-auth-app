@@ -108,7 +108,7 @@ main[data-tab="0"] .stats {
   box-shadow: inset 0 1px 2px #fff3ce92, inset 0 -2px #81573232, 0 2px #865f3b, 0 3px 6px #1b241f36;
 }
 main[data-tab="0"] .stats div + div { border-color: #78532d80; }
-main[data-tab] header :is(#accountBtn, #exitAppBtn),
+main[data-tab] header :is(#accountBtn, #logoutBtn, #exitAppBtn),
 main[data-tab] #backNav,
 main[data-tab="0"] #closeApp,
 main:is([data-tab="0"], [data-tab="3"]) .scene-picker select {
@@ -551,7 +551,7 @@ html[data-scene="morning"] main[data-tab] {
 }
 html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] .stats small { color: #fff5df; }
 html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] .stats div + div { border-color: #c8dfdf65; }
-html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] header :is(#accountBtn, #exitAppBtn),
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] header :is(#accountBtn, #logoutBtn, #exitAppBtn),
 html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] #backNav,
 html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] #closeApp,
 html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] .mountain-picker select,
@@ -866,4 +866,261 @@ html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="1"] .park-b
 html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="1"] .park-base-switch button.active {
   background: rgba(255, 246, 218, .92);
   color: #233340;
+}
+
+/* 전용 첫 로그인·회원가입 화면: 아침(꽃밭 유리) · 점심(숲 나무판) · 저녁(한옥 유리) 재질과 100% 동일하게 연동 */
+body.auth-checking main > :is(header, .scene-picker, #forecast, #panel, #tabs, #authScreen) {
+  opacity: 0;
+  pointer-events: none;
+}
+body.auth-gate main > :is(.weather-picker, #forecast, #panel, #tabs),
+body.auth-gate #accountBtn {
+  display: none !important;
+}
+body.auth-gate main > .scene-picker:not(.weather-picker) {
+  display: flex !important;
+}
+body.auth-gate #authScreen:not([hidden]) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 2px 0 6px;
+}
+.auth-screen-top,
+.auth-screen-card {
+  position: relative;
+  border: 1px solid var(--home-wood-edge, #73502d);
+  border-radius: 11px 9px 10px 12px;
+  background:
+    repeating-radial-gradient(ellipse at -8% 100%, var(--home-wood-grain, #865c3827) 0 1px, transparent 2px 8px),
+    linear-gradient(155deg, var(--home-wood-start, #d6a973), var(--home-wood-light, #dcb983) 34%, var(--home-wood-end, #bc874e));
+  box-shadow: var(--home-wood-shadow, inset 0 1px 2px #fff3ce9c, inset 0 -3px #81573245, 0 3px #6a4a2c, 0 5px 8px #1b241f6b);
+  color: var(--home-wood-ink, #382615);
+  text-shadow: var(--home-panel-letters, none);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.auth-screen-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+}
+.auth-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.auth-brand .storybook-face {
+  width: 24px;
+  height: 16px;
+  transform: rotate(-8deg);
+}
+html:is([data-scene="morning"], [data-scene="night"]) .auth-brand:has(> .panel-face) .storybook-face {
+  display: none;
+}
+html:is([data-scene="morning"], [data-scene="night"]) .auth-brand > .panel-face {
+  display: block;
+  position: relative;
+  top: auto;
+  right: auto;
+  width: 20px;
+  height: 17px;
+  color: var(--face-ink);
+  transform: rotate(-9deg);
+  background:
+    radial-gradient(circle at 13% 68%, #ba908c8a 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 87% 68%, #ba908c8a 0 1.5px, transparent 2.2px);
+  filter: drop-shadow(0 1px 1px #152334bf);
+}
+#authExitBtn {
+  background: #efcf9e;
+  color: #382615;
+  border: 1px solid #936c43;
+  box-shadow: inset 0 1px #fff0cb;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 6px 11px;
+  border-radius: 9px;
+  line-height: 1.1;
+  text-shadow: none;
+}
+.auth-hero {
+  margin: auto 2px 2px;
+  text-align: left;
+}
+.auth-hero h1 {
+  margin: 0 0 6px;
+  font-size: clamp(24px, 6vw, 30px);
+  line-height: 1.22;
+  letter-spacing: -.055em;
+  color: #fffdf4;
+  text-shadow: 0 2px 8px rgba(12, 24, 20, .78), 0 1px 2px rgba(12, 24, 20, .92);
+}
+.auth-hero p {
+  margin: 0;
+  font-size: 13.2px;
+  line-height: 1.5;
+  color: #f7f4e8;
+  text-shadow: 0 1px 4px rgba(12, 24, 20, .86);
+  word-break: keep-all;
+}
+.auth-screen-card {
+  margin-bottom: auto;
+  padding: 16px 15px;
+  border-radius: 14px 12px 13px 15px;
+}
+.auth-card-title {
+  margin: 0 0 6px;
+  font-size: 18.5px;
+  letter-spacing: -.04em;
+  color: inherit;
+}
+.auth-card-desc {
+  margin: 6px 0 11px;
+  font-size: 12.8px;
+  line-height: 1.48;
+  color: inherit;
+  opacity: .95;
+  word-break: keep-all;
+}
+.cloud-modal-actions.single {
+  justify-content: stretch;
+  margin-top: 10px;
+}
+.cloud-modal-actions.single button {
+  width: 100%;
+  min-height: 44px;
+  font-size: 14.5px;
+}
+
+/* 점심·오후(숲): 따뜻한 나무판 패널 스타일 */
+.auth-screen-card .auth-tabs {
+  background: rgba(88, 58, 28, .22);
+  border: 1px solid #8a6239;
+}
+.auth-screen-card .auth-tabs button {
+  color: #4c331c;
+  text-shadow: none;
+}
+.auth-screen-card .auth-tabs button.active {
+  background: #efcf9e;
+  color: #32200f;
+  box-shadow: inset 0 1px #fff3d4, 0 1px 3px rgba(42, 26, 12, .25);
+}
+.auth-screen-card .auth-fields input {
+  background: #fdf3df;
+  border: 1px solid #8d653c;
+  color: #2f1f10;
+  box-shadow: inset 0 1px 2px rgba(56, 38, 21, .12);
+}
+.auth-screen-card .auth-fields input::placeholder {
+  color: #7b5c3e;
+}
+.auth-screen-card .auth-link-btn {
+  color: #3d2814 !important;
+  text-shadow: none;
+}
+.auth-screen-card .auth-feedback {
+  background: rgba(255, 245, 222, .72);
+  border-color: #8d653c;
+  color: #342110;
+  text-shadow: none;
+}
+.auth-screen-card .auth-feedback.err {
+  background: #f9ded9;
+  border-color: #b4584c;
+  color: #5a1e18;
+}
+.auth-screen-card .account-subbox {
+  background: rgba(255, 244, 220, .58);
+  border-color: #936c43;
+}
+.auth-screen-card .account-subbox summary { color: #382615; }
+.auth-screen-card .cloud-modal-actions button.primary {
+  background: linear-gradient(155deg, #3b6b52, #294f3d);
+  border: 1px solid #6b4e2e;
+  box-shadow: inset 0 1px #8bc09d66, 0 2px #4e3820;
+  color: #fff9e6;
+  text-shadow: none;
+}
+
+/* 아침(꽃밭) · 저녁(한옥): 반투명 유리 테두리 패널 스타일 (배경 삽화가 그대로 비침) */
+html:is([data-scene="morning"], [data-scene="night"]) :is(.auth-screen-top, .auth-screen-card) {
+  --home-wood-edge: var(--panel-edge-outline, #a9c7d285);
+  --home-wood-shadow:
+    inset 1px 1px 0 var(--panel-edge-glint, #ddf4fbd9),
+    inset 3px 3px 5px -2px var(--panel-edge-reflection, #bce6f384),
+    inset -2px -2px 4px #172838ae,
+    0 2px 6px #121b2958;
+  background:
+    linear-gradient(155deg,
+      color-mix(in srgb, var(--home-wood-start, #172938) 85%, rgba(20, 36, 52, .30)),
+      color-mix(in srgb, var(--home-wood-end, #101d2a) 85%, rgba(14, 26, 40, .42)));
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+html:is([data-scene="morning"], [data-scene="night"]) #authExitBtn {
+  background: linear-gradient(145deg, var(--panel-inset-top, #182e4020), var(--home-wood-end, #101d2a28));
+  color: var(--home-wood-ink, #fffaea);
+  border-color: var(--home-wood-edge, #c8dfdf75);
+  box-shadow: inset 0 1px #c1e0e22c;
+  text-shadow: var(--home-panel-letters);
+}
+html:is([data-scene="morning"], [data-scene="night"]) .auth-screen-card .auth-tabs {
+  background: rgba(14, 26, 40, .30);
+  border-color: var(--home-wood-edge, #c8dfdf75);
+}
+html:is([data-scene="morning"], [data-scene="night"]) .auth-screen-card .auth-tabs button {
+  color: #e6eef5;
+  text-shadow: var(--home-panel-letters);
+}
+html:is([data-scene="morning"], [data-scene="night"]) .auth-screen-card .auth-tabs button.active {
+  background: linear-gradient(145deg, rgba(255, 250, 232, .24), rgba(180, 222, 240, .18));
+  border: 1px solid var(--panel-edge-glint, #ddf4fbd9);
+  color: #fffdf4;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+html:is([data-scene="morning"], [data-scene="night"]) .auth-screen-card .auth-fields input {
+  background: rgba(15, 29, 44, .38);
+  border: 1px solid var(--home-wood-edge, #c8dfdf88);
+  color: #fffdf4;
+  box-shadow: inset 0 1px 2px rgba(8, 16, 26, .32);
+}
+html[data-scene="morning"] .auth-screen-card .auth-fields input {
+  background: rgba(20, 52, 78, .30);
+}
+html:is([data-scene="morning"], [data-scene="night"]) .auth-screen-card .auth-fields input::placeholder {
+  color: rgba(242, 247, 252, .78);
+}
+html:is([data-scene="morning"], [data-scene="night"]) .auth-screen-card .auth-link-btn {
+  color: #fff6dc !important;
+  text-shadow: var(--home-panel-letters);
+}
+html:is([data-scene="morning"], [data-scene="night"]) .auth-screen-card .auth-feedback {
+  background: rgba(18, 38, 52, .48);
+  border-color: var(--home-wood-edge);
+  color: #fffdf4;
+}
+html:is([data-scene="morning"], [data-scene="night"]) .auth-screen-card .auth-feedback.err {
+  background: rgba(92, 34, 38, .62);
+  border-color: #f2a7a7;
+  color: #fff2f2;
+}
+html:is([data-scene="morning"], [data-scene="night"]) .auth-screen-card .account-subbox {
+  background: rgba(14, 26, 40, .34);
+  border-color: var(--home-wood-edge);
+}
+html:is([data-scene="morning"], [data-scene="night"]) .auth-screen-card .account-subbox summary {
+  color: #fff6dc;
+}
+html:is([data-scene="morning"], [data-scene="night"]) .auth-screen-card .cloud-modal-actions button.primary {
+  background: linear-gradient(145deg, rgba(255, 244, 206, .26), rgba(38, 76, 96, .52));
+  border: 1px solid var(--panel-edge-glint, #ddf4fbd9);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), 0 3px 10px rgba(10, 18, 28, .34);
+  color: #fffdf4;
+  text-shadow: var(--home-panel-letters);
 }

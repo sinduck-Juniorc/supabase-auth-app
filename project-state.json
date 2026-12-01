@@ -6,11 +6,12 @@
   "baseline_tag": "zetamesh-v2.0.0",
   "baseline_commit": "1cf897fe85480fdd0773cc8286746a9e739aa405",
   "package": "org.zetamesh.gnss.v3",
-  "app_version": "0.3.2",
+  "app_version": "0.4.4",
+  "version_code": 20,
   "service_name": "에코 트레킹",
   "service_name_meaning": "저전력으로 등산 및 일상 걷기 경로를 기록하는 서비스",
-  "last_completed": "2026-11-30 EcoTrekking 0.3.2 빌드 및 구글 드라이브 배포 완료: 암호화 해시 기반 아이디(이메일) 찾기, PC(localhost:3000) 및 휴대폰 앱 내 직접 비밀번호 찾기·재설정 기능 구현",
-  "next_work": "갤럭시 S26+ 단말기에 EcoTrekking-0.3.2.apk 업데이트 후 로그인·기록 복구·아이디/비밀번호 찾기 확인 및 웹 링크 공유·랭킹 기능 검토",
+  "last_completed": "2026-12-02 EcoTrekking 0.4.4에서 계정별 기록 격리, 로그인 유지 및 3일 주기 서버 점검을 수정하고 Android 15 에뮬레이터에서 검증했다.",
+  "next_work": "갤럭시 S26+에서 0.4.4 업데이트 후 실계정 재로그인, 화면 잠금 산행, 기기 변경 복원 및 3일 경과 후 서버 점검 실행을 확인한다.",
   "handoff": "docs/SESSION_RESUME_ko.md",
   "changelog": "versions/v3/CHANGELOG_ko.md"
 }

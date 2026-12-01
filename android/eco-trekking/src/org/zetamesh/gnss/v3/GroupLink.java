@@ -4,9 +4,15 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothServerSocket;
 import android.bluetooth.BluetoothSocket;
+import android.bluetooth.le.AdvertiseCallback;
+import android.bluetooth.le.AdvertiseData;
+import android.bluetooth.le.AdvertiseSettings;
+import android.bluetooth.le.BluetoothLeAdvertiser;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelUuid;
 import android.os.SystemClock;
+import android.util.Log;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -14,10 +20,13 @@ import java.io.Closeable;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.IntSupplier;
@@ -32,7 +41,33 @@ final class GroupLink {
         void changed();
     }
 
-    private static final UUID UUID_ECO = UUID.fromString("2ba2aad0-76bc-4c80-acab-28fe78b0fb37");
+    static final class DiscoveredHost {
+        final BluetoothDevice device;
+        final int psm;
+        final int mountainIdx;
+        final int roomTag;
+        final String hostName;
+        final int rssi;
+        final long seenAtMs;
+
+        DiscoveredHost(BluetoothDevice device, int psm, int mountainIdx, int roomTag,
+                       String hostName, int rssi, long seenAtMs) {
+            this.device = device;
+            this.psm = psm;
+            this.mountainIdx = mountainIdx;
+            this.roomTag = roomTag;
+            this.hostName = hostName == null ? "" : hostName;
+            this.rssi = rssi;
+            this.seenAtMs = seenAtMs;
+        }
+    }
+
+    static final ConcurrentHashMap<String, DiscoveredHost> DISCOVERED_HOSTS = new ConcurrentHashMap<>();
+    static final UUID UUID_ECO = UUID.fromString("2ba2aad0-76bc-4c80-acab-28fe78b0fb37");
+    static final ParcelUuid PARCEL_UUID_BEACON = ParcelUuid.fromString("0000ec07-0000-1000-8000-00805f9b34fb");
+    static final ParcelUuid PARCEL_UUID_NAME = ParcelUuid.fromString("0000ec08-0000-1000-8000-00805f9b34fb");
+    static final String[] COURSE_NAMES = {"일상 산책", "북한산", "지리산", "팔공산", "무등산", "내장산"};
+
     static final long TURN_MS = 5 * 60_000L; // 5분 기준 교대
     private static final long SHORT_TURN_MS = 2 * 60_000L; // 전원 저배터리 시 단축 주기
     private static final long WATCHDOG_GRACE_MS = 35_000L;
@@ -40,10 +75,12 @@ final class GroupLink {
     private static final int MAX_CLIENTS = 7;
 
     private final Handler loop = new Handler(Looper.getMainLooper());
+    private final BluetoothAdapter adapter;
     private final Hike hike;
     private final IntSupplier batteryReader;
     private final String mountain;
     private final String code;
+    private final int roomTag;
     private final boolean host;
     private String policy;
     private final ArrayList<Peer> peers = new ArrayList<>();
@@ -51,6 +88,11 @@ final class GroupLink {
     private final Runnable turnEnd = this::endLocalTurn;
     private final Runnable watchdog = this::onWatchdogTimeout;
     private BluetoothServerSocket server;
+    private BluetoothServerSocket insecureServer;
+    private BluetoothServerSocket l2capServer;
+    private BluetoothLeAdvertiser advertiser;
+    private AdvertiseCallback advertiseCallback;
+    private int hostPsm;
     private Peer connection;
     private boolean running;
     private boolean closed;
@@ -66,25 +108,170 @@ final class GroupLink {
 
     GroupLink(BluetoothAdapter adapter, Hike hike, IntSupplier batteryReader,
               String mountain, String address, String pin, String requestedPolicy) throws IOException {
+        this.adapter = adapter;
         this.hike = hike;
         this.batteryReader = batteryReader;
         this.mountain = mountain;
         this.policy = normalizePolicy(requestedPolicy);
         host = address == null;
-        code = host ? String.format(Locale.US, "%06d", new SecureRandom().nextInt(1_000_000)) : pin;
+        SecureRandom rng = new SecureRandom();
+        code = host ? String.format(Locale.US, "%06d", rng.nextInt(1_000_000)) : pin;
+        roomTag = host ? (10 + rng.nextInt(90)) : 0;
+
         if (host) {
+            try { adapter.cancelDiscovery(); } catch (SecurityException ignored) { }
+            int psm = 0;
+            try {
+                l2capServer = adapter.listenUsingInsecureL2capChannel();
+                psm = l2capServer.getPsm();
+                BluetoothServerSocket l2Listener = l2capServer;
+                startThread(() -> accept(l2Listener));
+            } catch (IOException | RuntimeException e) {
+                Log.w("EcoTrekking", "L2CAP listener unavailable, falling back to RFCOMM", e);
+            }
+            try {
+                insecureServer = adapter.listenUsingInsecureRfcommWithServiceRecord("Eco Trekking", UUID_ECO);
+                BluetoothServerSocket insListener = insecureServer;
+                startThread(() -> accept(insListener));
+            } catch (IOException | RuntimeException e) {
+                Log.w("EcoTrekking", "Insecure RFCOMM listener unavailable", e);
+            }
             server = adapter.listenUsingRfcommWithServiceRecord("Eco Trekking", UUID_ECO);
             BluetoothServerSocket listener = server;
             startThread(() -> accept(listener));
+
+            hostPsm = psm;
+            startBleBeacon(psm);
         } else {
-            BluetoothDevice device = adapter.getRemoteDevice(address);
-            connection = new Peer(device.createRfcommSocketToServiceRecord(UUID_ECO));
-            Peer peer = connection;
+            try { adapter.cancelDiscovery(); } catch (SecurityException ignored) { }
             loop.postDelayed(() -> {
-                if (!closed && !ready) finish(false, "방장에게 연결하지 못했어요. 산과 동행 코드를 확인해 주세요.");
-            }, 20_000);
-            startThread(() -> connect(peer));
+                if (!closed && !ready) finish(false, "방장에게 연결하지 못했어요. 코스와 6자리 코드를 확인해 주세요.");
+            }, 22_000);
+            startThread(() -> connectToHost(address));
         }
+    }
+
+    private static byte[] truncateUtf8(String text, int maxBytes) {
+        if (text == null || text.isEmpty()) return new byte[0];
+        byte[] full = text.trim().getBytes(StandardCharsets.UTF_8);
+        if (full.length <= maxBytes) return full;
+        int len = maxBytes;
+        while (len > 0 && (full[len] & 0xC0) == 0x80) len--;
+        return Arrays.copyOf(full, len);
+    }
+
+    private void startBleBeacon(int psm) {
+        try {
+            advertiser = adapter.getBluetoothLeAdvertiser();
+            if (advertiser == null) return;
+            int courseIdx = Math.max(0, Arrays.asList(COURSE_NAMES).indexOf(mountain));
+            byte[] payload = new byte[]{
+                    1,
+                    (byte) (courseIdx & 0xFF),
+                    (byte) ((psm >> 8) & 0xFF),
+                    (byte) (psm & 0xFF),
+                    (byte) (roomTag & 0xFF)
+            };
+            String localName = "";
+            try { localName = adapter.getName(); } catch (SecurityException ignored) { }
+            byte[] nameBytes = truncateUtf8(localName, 14);
+
+            AdvertiseSettings settings = new AdvertiseSettings.Builder()
+                    .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+                    .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
+                    .setConnectable(true)
+                    .setTimeout(0)
+                    .build();
+            AdvertiseData primary = new AdvertiseData.Builder()
+                    .setIncludeDeviceName(false)
+                    .setIncludeTxPowerLevel(false)
+                    .addServiceUuid(PARCEL_UUID_BEACON)
+                    .addServiceData(PARCEL_UUID_BEACON, payload)
+                    .build();
+            AdvertiseData.Builder scanRespBuilder = new AdvertiseData.Builder()
+                    .setIncludeDeviceName(false)
+                    .setIncludeTxPowerLevel(false);
+            if (nameBytes.length > 0) {
+                scanRespBuilder.addServiceData(PARCEL_UUID_NAME, nameBytes);
+            }
+            AdvertiseData scanResp = scanRespBuilder.build();
+            advertiseCallback = new AdvertiseCallback() {
+                @Override public void onStartFailure(int errorCode) {
+                    Log.w("EcoTrekking", "BLE beacon advertise failed: " + errorCode);
+                }
+            };
+            advertiser.startAdvertising(settings, primary, scanResp, advertiseCallback);
+        } catch (RuntimeException error) {
+            Log.w("EcoTrekking", "Unable to start BLE room beacon", error);
+        }
+    }
+
+    private void restartBleBeaconIfOpen() {
+        if (!host || closed || running || peers.size() >= MAX_CLIENTS) return;
+        stopBleBeacon();
+        startBleBeacon(hostPsm);
+    }
+
+    private void stopBleBeacon() {
+        if (advertiser != null && advertiseCallback != null) {
+            try { advertiser.stopAdvertising(advertiseCallback); }
+            catch (RuntimeException ignored) { }
+        }
+        advertiseCallback = null;
+        advertiser = null;
+    }
+
+    private void connectToHost(String address) {
+        DiscoveredHost beaconHost = DISCOVERED_HOSTS.get(address);
+        BluetoothSocket connectedSocket = null;
+
+        // 1. Try direct BLE L2CAP channel first if discovered via Eco Trekking BLE room beacon (no pairing needed!)
+        if (beaconHost != null && beaconHost.psm > 0) {
+            try {
+                BluetoothSocket sock = beaconHost.device.createInsecureL2capChannel(beaconHost.psm);
+                sock.connect();
+                connectedSocket = sock;
+            } catch (IOException | SecurityException e) {
+                Log.w("EcoTrekking", "BLE L2CAP connect failed, trying RFCOMM fallback", e);
+            }
+        }
+
+        // 2. Fallback to Insecure RFCOMM (no pairing needed for Classic-discovered devices)
+        if (connectedSocket == null) {
+            try {
+                BluetoothDevice dev = beaconHost != null ? beaconHost.device : adapter.getRemoteDevice(address);
+                BluetoothSocket sock = dev.createInsecureRfcommSocketToServiceRecord(UUID_ECO);
+                sock.connect();
+                connectedSocket = sock;
+            } catch (IOException | SecurityException e) {
+                Log.w("EcoTrekking", "Insecure RFCOMM connect failed, trying bonded RFCOMM", e);
+            }
+        }
+
+        // 3. Fallback to standard Secure RFCOMM for pre-paired devices
+        if (connectedSocket == null) {
+            try {
+                BluetoothDevice dev = beaconHost != null ? beaconHost.device : adapter.getRemoteDevice(address);
+                BluetoothSocket sock = dev.createRfcommSocketToServiceRecord(UUID_ECO);
+                sock.connect();
+                connectedSocket = sock;
+            } catch (IOException | SecurityException e) {
+                Log.w("EcoTrekking", "All Bluetooth connect methods failed", e);
+                loop.post(() -> {
+                    if (!closed) finish(false, "방장 기기에 연결할 수 없어요. 방장 화면이 열려 있는지 확인해 주세요.");
+                });
+                return;
+            }
+        }
+
+        if (closed) {
+            close(connectedSocket);
+            return;
+        }
+        Peer peer = new Peer(connectedSocket);
+        connection = peer;
+        peer.send(packet("hello", "mountain", mountain, "code", code, "battery", readLocalBattery()));
+        peer.read();
     }
 
     private static String normalizePolicy(String raw) {
@@ -105,6 +292,7 @@ final class GroupLink {
                 "mountain", mountain,
                 "host", host,
                 "code", host ? code : "",
+                "roomTag", host ? roomTag : 0,
                 "ready", ready,
                 "members", shownMembers,
                 "running", running,
@@ -118,6 +306,7 @@ final class GroupLink {
 
     void start() {
         if (!host || closed || running || peers.isEmpty()) return;
+        stopBleBeacon();
         members = peers.size() + 1;
         running = true;
         turnStep = 0;
@@ -140,14 +329,14 @@ final class GroupLink {
         if (host) {
             turnBattery = batt;
             commit(message);
-        } else {
+        } else if (connection != null) {
             connection.send(message);
         }
     }
 
     void stop() {
         if (closed) return;
-        if (!host && running) {
+        if (!host && running && connection != null) {
             ownGps = false;
             loop.removeCallbacks(turnEnd);
             hike.gps(false);
@@ -172,7 +361,7 @@ final class GroupLink {
 
     private int effectiveBattery(int slot) {
         int b = batteryOfSlot(slot);
-        return b > 0 ? b : 65; // 미수신 시 중립값 65% 가정
+        return b > 0 ? b : 65;
     }
 
     private int pickNextSlot(int prevSlot) {
@@ -180,11 +369,8 @@ final class GroupLink {
         if (total <= 1) return 0;
 
         boolean anyHealthy = false;
-        int maxBatt = -1;
         for (int s = 0; s < total; s++) {
-            int b = effectiveBattery(s);
-            if (b > LOW_BATTERY_PCT) anyHealthy = true;
-            if (b > maxBatt) maxBatt = b;
+            if (effectiveBattery(s) > LOW_BATTERY_PCT) anyHealthy = true;
         }
         currentTurnDurationMs = anyHealthy ? TURN_MS : SHORT_TURN_MS;
 
@@ -211,7 +397,6 @@ final class GroupLink {
             return bestSlot;
         }
 
-        // Default "hybrid": 5분 교대 + 배터리 잔량 우선 + 저배터리(20% 이하) 보호 + 연속 독점 완화
         int secondMax = -1;
         for (int s = 0; s < total; s++) {
             if (s == prevSlot) continue;
@@ -238,7 +423,7 @@ final class GroupLink {
 
     private void accept(BluetoothServerSocket listener) {
         try {
-            while (true) {
+            while (!closed) {
                 BluetoothSocket socket = listener.accept();
                 loop.post(() -> {
                     if (closed || running || waiting.size() + peers.size() >= MAX_CLIENTS) {
@@ -249,26 +434,12 @@ final class GroupLink {
                     waiting.add(peer);
                     loop.postDelayed(() -> {
                         if (waiting.remove(peer)) peer.close();
-                    }, 10_000);
+                    }, 12_000);
                     startThread(peer::read);
                 });
             }
-        } catch (IOException | SecurityException error) {
-            loop.post(() -> {
-                if (closed) return;
-                if (running) detachToSolo("블루투스 연결이 끊어져 동행만 중단하고 내 GPS로 기록을 계속 이어갑니다.");
-                else finish(false, "동행 대기 연결이 닫혔어요.");
-            });
-        }
-    }
-
-    private void connect(Peer peer) {
-        try {
-            peer.socket.connect();
-            peer.send(packet("hello", "mountain", mountain, "code", code, "battery", readLocalBattery()));
-            peer.read();
-        } catch (IOException | SecurityException error) {
-            loop.post(() -> disconnected(peer));
+        } catch (IOException | SecurityException ignored) {
+            // Normal when server socket is closed on start/shutdown; individual peer sockets handle live drops.
         }
     }
 
@@ -289,6 +460,7 @@ final class GroupLink {
                 peers.add(peer);
                 peer.send(packet("accepted", "policy", policy));
                 broadcast(packet("members", "members", peers.size() + 1, "policy", policy));
+                restartBleBeaconIfOpen();
                 hike.changed();
             } else {
                 peer.send(packet("reject"), true);
@@ -339,7 +511,7 @@ final class GroupLink {
                 activeSlot = msg.optInt("slot", 0);
                 turnBattery = msg.optInt("turnBattery", -1);
                 currentTurnDurationMs = Math.max(60_000L, msg.optLong("durationMs", TURN_MS));
-                connection.send(packet("battery", "battery", readLocalBattery()));
+                if (connection != null) connection.send(packet("battery", "battery", readLocalBattery()));
                 if (msg.optBoolean("you")) startLocalTurn();
                 else {
                     if (ownGps) {
@@ -426,7 +598,7 @@ final class GroupLink {
         hike.gps(false);
         if (closed) return;
         if (host) advance();
-        else {
+        else if (connection != null) {
             connection.send(packet("released", "turn", turnStep, "battery", readLocalBattery()));
             hike.changed();
         }
@@ -518,7 +690,10 @@ final class GroupLink {
     private void shutdown() {
         closed = true;
         ownGps = false;
+        stopBleBeacon();
         loop.removeCallbacksAndMessages(null);
+        close(l2capServer);
+        close(insecureServer);
         close(server);
         close(connection);
         for (Peer peer : peers) peer.close();
@@ -567,7 +742,9 @@ final class GroupLink {
             if (last) new Handler(Looper.getMainLooper()).postDelayed(this::close, 5_000);
             writes.execute(() -> {
                 try {
-                    new DataOutputStream(socket.getOutputStream()).writeUTF(message.toString());
+                    DataOutputStream out = new DataOutputStream(socket.getOutputStream());
+                    out.writeUTF(message.toString());
+                    out.flush();
                 } catch (IOException | SecurityException error) {
                     loop.post(() -> disconnected(this));
                 } finally {

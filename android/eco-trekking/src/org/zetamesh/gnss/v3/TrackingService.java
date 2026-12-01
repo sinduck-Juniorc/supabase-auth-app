@@ -27,12 +27,15 @@ public final class TrackingService extends Service implements LocationListener {
     static final String STOP = "org.zetamesh.gnss.v3.STOP";
     static final String BEGIN_GROUP = "org.zetamesh.gnss.v3.BEGIN_GROUP";
     static final String CHANGED = "org.zetamesh.gnss.v3.CHANGED";
+    static final String EXTRA_OWNER = "session_owner";
     private static final String CHANNEL = "hike";
     private static final long INTERVAL_MS = 5_000;
     private static final long GAP_MS = 120_000;
     private static final long CHECKPOINT_MS = 30_000;
     static long activeStartedAt;
-    static String message = "";
+    private static String message = "";
+    // Keep the last session's owner so its completion message reaches only that account.
+    private static String sessionOwner;
     static TrackingService current;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable checkpoint = this::saveProgress;
@@ -58,6 +61,12 @@ public final class TrackingService extends Service implements LocationListener {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? "" : intent.getAction();
+        String caller = intent == null ? null : intent.getStringExtra(EXTRA_OWNER);
+        if (caller == null || caller.isEmpty() || !caller.equals(CloudSyncManager.currentOwner(this))
+                || (!START.equals(action) && !ownedBy(caller))) {
+            if (!hasSession()) stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         if (STOP.equals(action)) {
             if (group != null) group.stop();
             else if (hikeId != 0) end("completed", "");
@@ -72,6 +81,8 @@ public final class TrackingService extends Service implements LocationListener {
             if (hikeId == 0 && group == null) stopSelf();
             return START_NOT_STICKY;
         }
+        sessionOwner = caller;
+        message = "";
         try {
             if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                 throw new SecurityException("Precise location required");
@@ -86,7 +97,6 @@ public final class TrackingService extends Service implements LocationListener {
             if (collective && Build.VERSION.SDK_INT >= 31) types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
             startForeground(1, notification("일상 산책".equals(mountain)), types);
             store.recover();
-            message = "";
             if (collective) {
                 group = new GroupLink(getSystemService(BluetoothManager.class).getAdapter(), new GroupLink.Hike() {
                     @Override public void begin() {
@@ -142,12 +152,24 @@ public final class TrackingService extends Service implements LocationListener {
 
     private void beginHike(String mountain) {
         activeStartedAt = SystemClock.elapsedRealtime();
-        hikeId = store.start(mountain);
+        hikeId = store.start(mountain, sessionOwner);
         handler.postDelayed(checkpoint, CHECKPOINT_MS);
     }
 
-    org.json.JSONObject groupState() {
-        return group == null ? null : group.state();
+    boolean hasSession() {
+        return hikeId != 0 || group != null;
+    }
+
+    boolean ownedBy(String owner) {
+        return owner.equals(sessionOwner) && hasSession();
+    }
+
+    org.json.JSONObject groupState(String owner) {
+        return group != null && owner.equals(sessionOwner) ? group.state() : null;
+    }
+
+    static String messageFor(String owner) {
+        return owner.equals(sessionOwner) ? message : "";
     }
 
     private void toggleGps(boolean enabled) {
@@ -178,7 +200,8 @@ public final class TrackingService extends Service implements LocationListener {
         PendingIntent view = PendingIntent.getActivity(this, 0, new Intent(this, TrekkingActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1,
-                new Intent(this, TrackingService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
+                new Intent(this, TrackingService.class).setAction(STOP).putExtra(EXTRA_OWNER, sessionOwner),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_CANCEL_CURRENT);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
                 .setContentTitle("에코 트레킹")
