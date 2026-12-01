@@ -3,6 +3,8 @@ package org.zetamesh.gnss.v3;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
+import android.util.JsonReader;
 import android.os.Build;
 import android.util.Log;
 import org.json.JSONArray;
@@ -11,8 +13,12 @@ import org.json.JSONObject;
 
 import javax.net.ssl.HttpsURLConnection;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.URL;
 import java.net.URLDecoder;
@@ -24,6 +30,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.Consumer;
 
 final class CloudSyncManager {
     interface Callback {
@@ -36,6 +44,11 @@ final class CloudSyncManager {
     private static volatile String cachedKey;
 
     private CloudSyncManager() { }
+
+    static String currentOwner(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return prefs.getString("refresh_token", "").isEmpty() ? "" : prefs.getString("user_id", "");
+    }
 
     private static synchronized boolean ensureConfig(Context context) {
         if (cachedUrl != null && cachedKey != null) {
@@ -59,10 +72,12 @@ final class CloudSyncManager {
         String userId = prefs.getString("user_id", "");
         String refreshToken = prefs.getString("refresh_token", "");
         boolean loggedIn = configured && !userId.isEmpty() && !refreshToken.isEmpty();
-        int[] counts = HikeStore.get(context).syncCounts();
+        int[] counts = HikeStore.get(context).syncCounts(loggedIn ? userId : "");
         return new JSONObject()
                 .put("configured", configured)
+                .put("keepAliveScheduled", CloudKeepAliveJobService.isScheduled(context))
                 .put("loggedIn", loggedIn)
+                .put("userId", loggedIn ? userId : "")
                 .put("email", loggedIn ? email : "")
                 .put("lastUsedEmail", prefs.getString("last_used_email", email))
                 .put("recoverySaved", prefs.getBoolean("recovery_saved", false))
@@ -87,11 +102,6 @@ final class CloudSyncManager {
                     return;
                 }
                 SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-                prefs.edit()
-                        .putString("last_used_email", email)
-                        .putString("pending_rec_name", recName == null ? "" : recName.trim())
-                        .putString("pending_rec_phone", recPhone == null ? "" : recPhone.trim())
-                        .apply();
                 JSONObject body = new JSONObject().put("email", email).put("password", password);
                 HttpResult res = requestJson("POST", cachedUrl + "/auth/v1/signup", null, null, body.toString());
                 if (res.code >= 200 && res.code < 300) {
@@ -103,12 +113,13 @@ final class CloudSyncManager {
                         return;
                     }
                     String accessToken = json.optString("access_token", "");
+                    prefs.edit().putString("last_used_email", email).putString("pending_rec_email", email)
+                            .putString("pending_rec_name", recName == null ? "" : recName.trim())
+                            .putString("pending_rec_phone", recPhone == null ? "" : recPhone.trim()).apply();
                     if (!accessToken.isEmpty()) {
                         saveSession(app, json);
                         trySavePendingRecoveryInfo(app);
-                        SyncSummary s = performSyncInternal(app, true);
-                        notifyServiceChanged(app);
-                        emit(cb, okPayload(app, buildSyncMessage("회원가입 및 로그인 완료!", s), false));
+                        finishAuthentication(app, cb, "회원가입 및 로그인 완료!");
                     } else {
                         emit(cb, new JSONObject()
                                 .put("kind", "authResult")
@@ -147,9 +158,7 @@ final class CloudSyncManager {
                     JSONObject json = new JSONObject(res.body);
                     saveSession(app, json);
                     trySavePendingRecoveryInfo(app);
-                    SyncSummary s = performSyncInternal(app, true);
-                    notifyServiceChanged(app);
-                    emit(cb, okPayload(app, buildSyncMessage("로그인 완료!", s), true));
+                    finishAuthentication(app, cb, "로그인 완료!");
                 } else {
                     emit(cb, errorPayload(app, translateAuthError(res.code, res.body)));
                 }
@@ -163,22 +172,41 @@ final class CloudSyncManager {
     static void signOut(Context context, Callback cb) {
         Context app = context.getApplicationContext();
         IO_EXEC.execute(() -> {
+            SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String token = prefs.getString("access_token", "");
+            clearSession(prefs);
+            notifyServiceChanged(app);
             try {
-                SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-                String token = prefs.getString("access_token", "");
-                String remembered = prefs.getString("last_used_email", prefs.getString("email", ""));
-                if (ensureConfig(app) && !token.isEmpty()) {
-                    try {
-                        requestJson("POST", cachedUrl + "/auth/v1/logout", token, null, null);
-                    } catch (IOException ignored) { }
+                emit(cb, okPayload(app, "이 기기에서 로그아웃되었어요. 기록은 해당 계정으로 다시 로그인하면 확인할 수 있어요.", true));
+                if (!token.isEmpty() && ensureConfig(app)) {
+                    requestJson("POST", cachedUrl + "/auth/v1/logout?scope=local", token, null, null);
                 }
-                prefs.edit().clear().putString("last_used_email", remembered).apply();
-                notifyServiceChanged(app);
-                emit(cb, okPayload(app, "로그아웃되었어요. 휴대폰 내부의 산책 기록은 그대로 유지됩니다.", false));
-            } catch (Exception error) {
+            } catch (IOException ignored) {
+                // Local credentials have already been removed while offline.
+            } catch (JSONException error) {
                 emitSafeError(app, cb, "로그아웃 처리 중 오류가 발생했어요.");
             }
         });
+    }
+
+    private static void clearSession(SharedPreferences prefs) {
+        String remembered = prefs.getString("last_used_email", prefs.getString("email", ""));
+        prefs.edit().clear().putString("last_used_email", remembered).commit();
+    }
+
+    private static void finishAuthentication(Context app, Callback cb, String message) throws JSONException {
+        notifyServiceChanged(app);
+        try {
+            message = buildSyncMessage(message, performSyncInternal(app, false));
+        } catch (Exception error) {
+            if (currentOwner(app).isEmpty()) {
+                emit(cb, errorPayload(app, "세션이 만료되었어요. 다시 로그인해 주세요."));
+                return;
+            }
+            message += " 기록 동기화는 다음 연결 때 다시 시도해요.";
+        }
+        notifyServiceChanged(app);
+        emit(cb, okPayload(app, message, true));
     }
 
     static void saveRecoveryInfo(Context context, String rawName, String rawPhone, Callback cb) {
@@ -208,6 +236,7 @@ final class CloudSyncManager {
                         .putBoolean("recovery_saved", true)
                         .putString("recovery_name", rawName.trim())
                         .remove("pending_rec_name")
+                        .remove("pending_rec_email")
                         .remove("pending_rec_phone")
                         .apply();
                 emit(cb, okPayload(app, "아이디 찾기 정보(" + rawName.trim() + ")가 암호화되어 안전하게 등록되었어요!", false));
@@ -287,7 +316,7 @@ final class CloudSyncManager {
                             .put("resetMailSent", true)
                             .put("email", email)
                             .put("cloud", currentCloudState(app))
-                            .put("message", "비밀번호 재설정 메일을 보냈어요! PC에서는 메일의 링크를 누르면 바로 변경 창이 열리고, 휴대폰에서는 메일의 버튼 링크(또는 주소창 전체 주소)를 복사해 아래 칸에 붙여넣으면 즉시 변경됩니다."));
+                            .put("message", "비밀번호 재설정 메일을 보냈어요. 휴대폰에서 메일 버튼을 길게 눌러 링크를 복사한 뒤 아래 칸에 붙여넣으세요. PC에서 링크를 열려면 이 앱의 로컬 복구 페이지가 실행 중이어야 합니다."));
                 } else {
                     emit(cb, errorPayload(app, translateAuthError(res.code, res.body)));
                 }
@@ -320,7 +349,7 @@ final class CloudSyncManager {
                 String refreshToken = extractParam(input, "refresh_token");
 
                 // If user pasted the un-opened Supabase /auth/v1/verify?... link from Gmail
-                if (recoveryAccessToken.isEmpty() && input.startsWith("https://") && input.contains("/auth/v1/verify")) {
+                if (recoveryAccessToken.isEmpty() && input.startsWith(cachedUrl + "/auth/v1/verify?")) {
                     HttpsURLConnection vConn = (HttpsURLConnection) new URL(input).openConnection();
                     vConn.setInstanceFollowRedirects(false);
                     vConn.setConnectTimeout(12_000);
@@ -364,15 +393,17 @@ final class CloudSyncManager {
                 HttpResult uRes = requestJson("PUT", cachedUrl + "/auth/v1/user", recoveryAccessToken, null, pwBody.toString());
                 if (uRes.code >= 200 && uRes.code < 300) {
                     JSONObject userObj = new JSONObject(uRes.body);
+                    if (refreshToken.isEmpty()) {
+                        emit(cb, okPayload(app, "비밀번호가 변경되었어요. 새 비밀번호로 로그인해 주세요.", false));
+                        return;
+                    }
                     JSONObject sessionLike = new JSONObject()
                             .put("access_token", recoveryAccessToken)
                             .put("refresh_token", refreshToken)
                             .put("expires_in", 3600)
                             .put("user", userObj);
                     saveSession(app, sessionLike);
-                    SyncSummary s = performSyncInternal(app, true);
-                    notifyServiceChanged(app);
-                    emit(cb, okPayload(app, buildSyncMessage("새 비밀번호로 변경 및 로그인 완료!", s), true));
+                    finishAuthentication(app, cb, "새 비밀번호로 변경 및 로그인 완료!");
                 } else {
                     emit(cb, errorPayload(app, translateAuthError(uRes.code, uRes.body)));
                 }
@@ -434,7 +465,8 @@ final class CloudSyncManager {
             } catch (Exception error) {
                 Log.w("EcoTrekking", "Cloud sync failed", error);
                 if (cb != null) {
-                    emitSafeError(app, cb, "현재 오프라인 상태예요. 인터넷이 연결되면 자동으로 백업됩니다.");
+                    emitSafeError(app, cb, currentOwner(app).isEmpty() ? "세션이 만료되었어요. 다시 로그인해 주세요." :
+                            "동기화하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.");
                 }
             }
         });
@@ -457,7 +489,7 @@ final class CloudSyncManager {
                     return;
                 }
                 long lastSync = prefs.getLong("last_sync_ms", 0L);
-                int[] counts = HikeStore.get(app).syncCounts();
+                int[] counts = HikeStore.get(app).syncCounts(currentOwner(app));
                 boolean hasUnsynced = counts[0] > counts[1];
                 if (hasUnsynced || now - lastSync > 10L * 60_000L) {
                     SyncSummary s = performSyncInternal(app, false);
@@ -467,9 +499,10 @@ final class CloudSyncManager {
         });
     }
 
-    static void runKeepAliveAndSync(Context context, Runnable onDone) {
+    static Future<?> runKeepAliveAndSync(Context context, Consumer<Boolean> onDone) {
         Context app = context.getApplicationContext();
-        IO_EXEC.execute(() -> {
+        return IO_EXEC.submit(() -> {
+            boolean retry = false;
             try {
                 if (ensureConfig(app)) {
                     SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -481,15 +514,21 @@ final class CloudSyncManager {
                     prefs.edit().putLong("last_keepalive_ms", System.currentTimeMillis()).apply();
                 }
             } catch (Exception error) {
+                retry = true;
                 Log.w("EcoTrekking", "Periodic keepalive check skipped", error);
             } finally {
-                if (onDone != null) onDone.run();
+                onDone.accept(retry);
             }
         });
     }
 
-    private static void pingKeepAliveTable() throws IOException {
-        requestJson("GET", cachedUrl + "/rest/v1/eco_keepalive?select=id,service_name&id=eq.1", null, null, null);
+    private static void pingKeepAliveTable() throws IOException, JSONException {
+        HttpResult response = requestJson("GET", cachedUrl + "/rest/v1/eco_keepalive?select=id&id=eq.1", null, null, null);
+        if (response.code != 200) throw new IOException("Keepalive HTTP " + response.code);
+        JSONArray rows = new JSONArray(response.body);
+        if (rows.length() != 1 || rows.getJSONObject(0).optInt("id") != 1) {
+            throw new IOException("Keepalive row missing");
+        }
     }
 
     private static final class SyncSummary {
@@ -513,16 +552,18 @@ final class CloudSyncManager {
         int uploaded = 0;
 
         // 1. Upload local completed walks (atomic UPSERT on user_id, client_uid)
-        JSONArray toUpload = store.completedHikesForUpload(includeAllLocal);
-        if (toUpload.length() > 0) {
-            JSONArray payload = new JSONArray();
-            List<String> uids = new ArrayList<>(toUpload.length());
+        long afterId = 0;
+        while (true) {
+            JSONArray payload = store.completedHikesForUpload(userId, includeAllLocal, afterId);
+            if (payload.length() == 0) break;
+            List<String> uids = new ArrayList<>(payload.length());
             String nowIso = Instant.now().toString();
-            for (int i = 0; i < toUpload.length(); i++) {
-                JSONObject row = toUpload.getJSONObject(i);
+            for (int i = 0; i < payload.length(); i++) {
+                JSONObject row = payload.getJSONObject(i);
+                afterId = row.getLong("local_id");
+                row.remove("local_id");
                 row.put("user_id", userId);
                 row.put("updated_at", nowIso);
-                payload.put(row);
                 uids.add(row.getString("client_uid"));
             }
             HttpResult upRes = requestJson(
@@ -541,43 +582,49 @@ final class CloudSyncManager {
                         payload.toString());
             }
             if (upRes.code >= 200 && upRes.code < 300) {
-                store.markSynced(uids);
-                uploaded = uids.size();
+                store.markSynced(userId, uids);
+                uploaded += uids.size();
             } else {
-                throw new IOException("Upload HTTP " + upRes.code + ": " + upRes.body);
+                throw new IOException("Upload HTTP " + upRes.code);
             }
         }
 
         // 2. Download cloud walks & auto-restore missing entries onto this phone
-        String fetchUrl = cachedUrl + "/rest/v1/eco_hikes"
-                + "?select=client_uid,mountain,started_ms,elapsed_ms,meters,points,status,route_points"
-                + "&order=started_ms.desc&limit=200";
-        HttpResult downRes = requestJson("GET", fetchUrl, token, null, null);
-        if (downRes.code == 401) {
-            token = refreshAccessToken(app);
-            downRes = requestJson("GET", fetchUrl, token, null, null);
-        }
+        String ownHikes = cachedUrl + "/rest/v1/eco_hikes?user_id=eq." + Uri.encode(userId);
+        String afterUid = "";
         int restored = 0;
-        if (downRes.code >= 200 && downRes.code < 300) {
-            JSONArray remoteRows = new JSONArray(downRes.body);
-            restored = store.importCloudHikes(remoteRows);
-        } else {
-            throw new IOException("Download HTTP " + downRes.code);
+        while (true) {
+            String pageUrl = ownHikes + "&select=client_uid,mountain,started_ms,elapsed_ms,meters,points,status&order=client_uid.asc&limit=200"
+                    + (afterUid.isEmpty() ? "" : "&client_uid=gt." + quoteFilterValue(afterUid));
+            JSONArray ids = readCloudRows(app, pageUrl);
+            if (ids.length() == 0) break;
+            for (int i = 0; i < ids.length(); i++) {
+                JSONObject metadata = ids.getJSONObject(i);
+                String uid = metadata.getString("client_uid");
+                if (!store.hasSyncedHike(userId, uid)) {
+                    String detailUrl = ownHikes + "&client_uid=eq." + quoteFilterValue(uid) + "&select=route_points";
+                    restored += restoreCloudRoute(app, store, userId, metadata, detailUrl);
+                }
+                afterUid = uid;
+            }
         }
 
         // 3. Touch per-user sync state row (also acts as genuine periodic Postgres write to prevent 7-day pause)
-        int[] counts = store.syncCounts();
+        int[] counts = store.syncCounts(userId);
         JSONObject syncState = new JSONObject()
                 .put("user_id", userId)
                 .put("device_label", Build.MANUFACTURER + " " + Build.MODEL)
                 .put("synced_hikes_count", counts[1])
                 .put("last_synced_at", Instant.now().toString());
-        requestJson(
+        HttpResult stateResult = requestJson(
                 "POST",
                 cachedUrl + "/rest/v1/eco_user_sync_state?on_conflict=user_id",
-                token,
+                validAccessToken(app),
                 "resolution=merge-duplicates,return=minimal",
                 syncState.toString());
+        if (stateResult.code < 200 || stateResult.code >= 300) {
+            throw new IOException("Sync state HTTP " + stateResult.code);
+        }
 
         long nowMs = System.currentTimeMillis();
         String note = "백업 " + counts[1] + "건 동기화됨";
@@ -587,6 +634,61 @@ final class CloudSyncManager {
                 .putString("last_sync_note", note)
                 .apply();
         return new SyncSummary(uploaded, restored);
+    }
+
+    private static String quoteFilterValue(String value) {
+        return Uri.encode("\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"");
+    }
+
+    private static JSONArray readCloudRows(Context app, String url) throws Exception {
+        HttpResult result = requestJson("GET", url, validAccessToken(app), null, null);
+        if (result.code == 401) {
+            result = requestJson("GET", url, refreshAccessToken(app), null, null);
+        }
+        if (result.code < 200 || result.code >= 300) throw new IOException("Download HTTP " + result.code);
+        return new JSONArray(result.body);
+    }
+
+    private static int restoreCloudRoute(Context app, HikeStore store, String owner, JSONObject metadata, String url) throws Exception {
+        // Only the serial sync worker uses this app-private file. Download before locking SQLite.
+        File route = new File(app.getCacheDir(), "cloud-route-download.tmp");
+        try {
+            int code = downloadRoute(url, validAccessToken(app), route);
+            if (code == 401) code = downloadRoute(url, refreshAccessToken(app), route);
+            if (code != 200) throw new IOException("Route HTTP " + code);
+            try (JsonReader json = new JsonReader(new InputStreamReader(new FileInputStream(route), StandardCharsets.UTF_8))) {
+                json.beginArray();
+                if (!json.hasNext()) return 0; // The walk was removed after the metadata query.
+                json.beginObject();
+                if (!json.hasNext() || !json.nextName().equals("route_points")) throw new IOException("Missing route points");
+                return store.importCloudHike(owner, metadata, json);
+            }
+        } finally {
+            if (route.exists() && !route.delete()) Log.w("EcoTrekking", "Unable to remove temporary route");
+        }
+    }
+
+    private static int downloadRoute(String url, String token, File route) throws IOException {
+        HttpsURLConnection conn = openRequest("GET", url, token);
+        try {
+            int code = conn.getResponseCode();
+            if (code != 200) return code;
+            // Keep both RAM and temporary disk use bounded for a single cloud record.
+            long remaining = 128L * 1024L * 1024L;
+            try (InputStream in = conn.getInputStream(); OutputStream out = new FileOutputStream(route)) {
+                byte[] buffer = new byte[32 * 1024];
+                int count;
+                while ((count = in.read(buffer)) != -1) {
+                    if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
+                    remaining -= count;
+                    if (remaining < 0) throw new IOException("Route exceeds temporary disk limit");
+                    out.write(buffer, 0, count);
+                }
+            }
+            return code;
+        } finally {
+            conn.disconnect();
+        }
     }
 
     private static String buildSyncMessage(String prefix, SyncSummary s) {
@@ -616,7 +718,7 @@ final class CloudSyncManager {
     private static String refreshAccessToken(Context app) throws Exception {
         SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String refresh = prefs.getString("refresh_token", "");
-        if (refresh.isEmpty()) return "";
+        if (refresh.isEmpty()) throw new IOException("Missing refresh token");
         JSONObject body = new JSONObject().put("refresh_token", refresh);
         HttpResult res = requestJson("POST", cachedUrl + "/auth/v1/token?grant_type=refresh_token", null, null, body.toString());
         if (res.code >= 200 && res.code < 300) {
@@ -624,26 +726,47 @@ final class CloudSyncManager {
             saveSession(app, json);
             return json.optString("access_token", "");
         }
-        if (res.code == 400 || res.code == 401) {
-            prefs.edit().clear().apply();
+        if (res.code >= 400 && res.code < 500) {
+            JSONObject error;
+            try { error = new JSONObject(res.body); } catch (JSONException ignored) { error = new JSONObject(); }
+            String code = error.optString("error_code", error.optString("code", ""));
+            switch (code) {
+                case "refresh_token_already_used":
+                case "refresh_token_not_found":
+                case "session_expired":
+                case "session_not_found":
+                case "user_not_found":
+                case "user_banned":
+                    clearSession(prefs);
+                    notifyServiceChanged(app);
+                    break;
+            }
         }
-        return "";
+        throw new IOException("Session refresh HTTP " + res.code);
     }
 
-    private static void saveSession(Context app, JSONObject json) {
+    private static void saveSession(Context app, JSONObject json) throws IOException {
         JSONObject user = json.optJSONObject("user");
         long nowSec = System.currentTimeMillis() / 1000L;
         long expiresAt = json.optLong("expires_at", nowSec + json.optLong("expires_in", 3600L));
         SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String userEmail = user == null ? prefs.getString("email", "") : user.optString("email", "");
-        prefs.edit()
-                .putString("access_token", json.optString("access_token", ""))
-                .putString("refresh_token", json.optString("refresh_token", prefs.getString("refresh_token", "")))
+        String userId = user == null ? "" : user.optString("id", "");
+        String access = json.optString("access_token", "");
+        String refresh = json.optString("refresh_token", "");
+        if (userId.isEmpty() || access.isEmpty() || refresh.isEmpty()) throw new IOException("Incomplete auth session");
+        String userEmail = user.optString("email", "");
+        SharedPreferences.Editor edit = prefs.edit();
+        if (!userId.equals(prefs.getString("user_id", ""))) {
+            edit.remove("last_sync_note").remove("last_sync_ms").remove("recovery_saved").remove("recovery_name");
+        }
+        boolean saved = edit.putString("access_token", access)
+                .putString("refresh_token", refresh)
                 .putLong("expires_at", expiresAt)
-                .putString("user_id", user == null ? prefs.getString("user_id", "") : user.optString("id", ""))
+                .putString("user_id", userId)
                 .putString("email", userEmail)
                 .putString("last_used_email", userEmail.isEmpty() ? prefs.getString("last_used_email", "") : userEmail)
-                .apply();
+                .commit();
+        if (!saved) throw new IOException("Session persistence failed");
     }
 
     private static void trySavePendingRecoveryInfo(Context app) {
@@ -657,12 +780,13 @@ final class CloudSyncManager {
             String token = prefs.getString("access_token", "");
             String userId = prefs.getString("user_id", "");
             String email = prefs.getString("email", "");
-            if (token.isEmpty() || userId.isEmpty() || email.isEmpty()) return;
+            if (token.isEmpty() || userId.isEmpty() || email.isEmpty() || !email.equalsIgnoreCase(prefs.getString("pending_rec_email", ""))) return;
             upsertRecoveryLookup(token, userId, email, recName, normName, normPhone);
             prefs.edit()
                     .putBoolean("recovery_saved", true)
                     .putString("recovery_name", recName)
                     .remove("pending_rec_name")
+                    .remove("pending_rec_email")
                     .remove("pending_rec_phone")
                     .apply();
         } catch (Exception ignored) { }
@@ -801,8 +925,8 @@ final class CloudSyncManager {
         }
     }
 
-    private static HttpResult requestJson(String method, String url, String bearerToken, String preferHeader, String jsonBody)
-            throws IOException {
+    private static HttpsURLConnection openRequest(String method, String url, String bearerToken) throws IOException {
+        if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
         HttpsURLConnection conn = (HttpsURLConnection) new URL(url).openConnection();
         conn.setRequestMethod(method);
         conn.setConnectTimeout(12_000);
@@ -812,22 +936,29 @@ final class CloudSyncManager {
         if (bearerToken != null && !bearerToken.isEmpty()) {
             conn.setRequestProperty("Authorization", "Bearer " + bearerToken);
         }
-        if (preferHeader != null && !preferHeader.isEmpty()) {
-            conn.setRequestProperty("Prefer", preferHeader);
-        }
-        if (jsonBody != null) {
-            byte[] payload = jsonBody.getBytes(StandardCharsets.UTF_8);
-            conn.setDoOutput(true);
-            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-            try (OutputStream out = conn.getOutputStream()) {
-                out.write(payload);
-            }
-        }
+        return conn;
+    }
+
+    private static HttpResult requestJson(String method, String url, String bearerToken, String preferHeader, String jsonBody)
+            throws IOException {
+        HttpsURLConnection conn = openRequest(method, url, bearerToken);
         try {
+            if (preferHeader != null && !preferHeader.isEmpty()) {
+                conn.setRequestProperty("Prefer", preferHeader);
+            }
+            if (jsonBody != null) {
+                byte[] payload = jsonBody.getBytes(StandardCharsets.UTF_8);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                try (OutputStream out = conn.getOutputStream()) {
+                    out.write(payload);
+                }
+            }
             int code = conn.getResponseCode();
-            InputStream stream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-            String resp = stream == null ? "" : new String(readBytes(stream, 4 * 1024 * 1024), StandardCharsets.UTF_8);
-            return new HttpResult(code, resp);
+            try (InputStream stream = code >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
+                String resp = stream == null ? "" : new String(readBytes(stream, 4 * 1024 * 1024), StandardCharsets.UTF_8);
+                return new HttpResult(code, resp);
+            }
         } finally {
             conn.disconnect();
         }

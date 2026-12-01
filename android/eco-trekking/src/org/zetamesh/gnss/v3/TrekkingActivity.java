@@ -3,8 +3,14 @@ package org.zetamesh.gnss.v3;
 import android.Manifest;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
+import android.bluetooth.le.BluetoothLeScanner;
+import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanRecord;
+import android.bluetooth.le.ScanResult;
+import android.bluetooth.le.ScanSettings;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -16,6 +22,9 @@ import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelUuid;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
@@ -44,8 +53,13 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public final class TrekkingActivity extends Activity {
     private static final String ORIGIN = "https://ecotrekking.appassets.androidplatform.net";
@@ -79,14 +93,42 @@ public final class TrekkingActivity extends Activity {
     private static final int LOCATION = 10;
     private static final int BLUETOOTH = 11;
     private static final int NOTIFICATION = 12;
+    private static final long SCAN_WINDOW_MS = 12_000L;
+    private static final long HOST_STALE_MS = 45_000L;
     private final Object mapQuotaLock = new Object();
+    private final Handler scanHandler = new Handler(Looper.getMainLooper());
+    private final LinkedHashMap<String, String> classicFoundDevices = new LinkedHashMap<>();
     private HikeStore store;
     private WebView web;
     private WebMessagePort port;
     private JSONObject pending;
+    private String pendingOwner;
     private boolean receiving;
+    private boolean scanningDevices;
+    private boolean discoveryReceiverRegistered;
+    private boolean emitScheduled;
+    private ScanCallback bleScanCallback;
     private Object backInvokedCallback;
     private long lastFallbackBackMs;
+    private final Runnable scanStopTask = () -> stopDeviceScan(true);
+    private final BroadcastReceiver discoveryReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            String action = intent == null ? null : intent.getAction();
+            if (BluetoothDevice.ACTION_FOUND.equals(action)) {
+                BluetoothDevice dev = extractBluetoothDevice(intent);
+                if (dev != null && isCandidateClassicPeer(dev)) {
+                    String addr = dev.getAddress();
+                    String name = safeDeviceName(dev);
+                    if (addr != null && !name.isEmpty()) {
+                        classicFoundDevices.put(addr, name);
+                        scheduleDeviceEmit();
+                    }
+                }
+            } else if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)) {
+                if (scanningDevices) scheduleDeviceEmit();
+            }
+        }
+    };
     private final BroadcastReceiver observer = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             snapshot();
@@ -317,12 +359,14 @@ public final class TrekkingActivity extends Activity {
     }
 
     @Override public void onStop() {
+        stopDeviceScan(false);
         if (receiving) unregisterReceiver(observer);
         receiving = false;
         super.onStop();
     }
 
     @Override public void onDestroy() {
+        stopDeviceScan(false);
         if (Build.VERSION.SDK_INT >= 33 && backInvokedCallback != null) {
             Api33Back.unregister(this, backInvokedCallback);
             backInvokedCallback = null;
@@ -354,8 +398,7 @@ public final class TrekkingActivity extends Activity {
     }
 
     private void finishOrBackground() {
-        if (TrackingService.activeStartedAt != 0
-                || (TrackingService.current != null && TrackingService.current.groupState() != null)) {
+        if (TrackingService.current != null && TrackingService.current.ownedBy(CloudSyncManager.currentOwner(this))) {
             moveTaskToBack(true);
         } else {
             finish();
@@ -387,25 +430,31 @@ public final class TrekkingActivity extends Activity {
                 case "history":
                     long before = request.optLong("before", Long.MAX_VALUE);
                     send(new JSONObject().put("kind", "history").put("before", request.optLong("before"))
+                            .put("accountGeneration", request.optLong("accountGeneration"))
                             .put("entries", store.history(before)));
                     break;
                 case "route":
                     long id = request.getLong("id");
                     int from = Math.max(0, request.optInt("from"));
                     send(new JSONObject().put("kind", "route").put("id", id).put("from", from)
+                            .put("accountGeneration", request.optLong("accountGeneration"))
                             .put("route", store.route(id, from)));
                     break;
                 case "mountainWalks":
                     String mtnName = request.optString("mountain");
                     send(new JSONObject().put("kind", "mountainWalks").put("mountain", mtnName)
+                            .put("accountGeneration", request.optLong("accountGeneration"))
                             .put("points", store.mountainPoints(mtnName)));
                     break;
                 case "launch": queueLaunch(request); break;
                 case "stop": serviceCommand(TrackingService.STOP); break;
                 case "beginGroup": serviceCommand(TrackingService.BEGIN_GROUP); break;
                 case "devices":
-                    if (hasBluetoothPermission()) pairedDevices();
-                    else requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, BLUETOOTH);
+                    if (hasBluetoothPermission()) startDeviceScan();
+                    else requestPermissions(bluetoothPermissions(), BLUETOOTH);
+                    break;
+                case "stopScan":
+                    stopDeviceScan(false);
                     break;
                 case "bluetoothSettings": startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); break;
                 case "authSignUp":
@@ -459,15 +508,19 @@ public final class TrekkingActivity extends Activity {
         if (port == null) return;
         try {
             TrackingService service = TrackingService.current;
-            JSONObject active = TrackingService.activeStartedAt == 0 ? null : store.active();
+            JSONObject cloud = CloudSyncManager.currentCloudState(this);
+            String owner = cloud.getString("userId");
+            JSONObject active = service != null && service.ownedBy(owner) && TrackingService.activeStartedAt != 0
+                    ? store.active(owner) : null;
             if (active != null) active.put("elapsedMs", SystemClock.elapsedRealtime() - TrackingService.activeStartedAt);
-            JSONArray lastCenter = store.lastCenter();
+            JSONArray lastCenter = store.lastCenter(owner);
+            JSONObject group = service == null ? null : service.groupState(owner);
             send(new JSONObject().put("kind", "state")
                     .put("active", active == null ? JSONObject.NULL : active)
-                    .put("group", service == null ? JSONObject.NULL : service.groupState())
+                    .put("group", group == null ? JSONObject.NULL : group)
                     .put("lastCenter", lastCenter == null ? JSONObject.NULL : lastCenter)
-                    .put("cloud", CloudSyncManager.currentCloudState(this))
-                    .put("message", TrackingService.message));
+                    .put("cloud", cloud)
+                    .put("message", TrackingService.messageFor(owner)));
         } catch (JSONException | RuntimeException error) {
             Log.e("EcoTrekking", "Unable to read activity", error);
             alert("산행 정보를 읽을 수 없어요.");
@@ -475,12 +528,37 @@ public final class TrekkingActivity extends Activity {
     }
 
     private void serviceCommand(String command) {
-        if (TrackingService.current != null) startService(new Intent(this, TrackingService.class).setAction(command));
-        else snapshot();
+        String owner = CloudSyncManager.currentOwner(this);
+        if (TrackingService.current != null && TrackingService.current.ownedBy(owner)) {
+            startService(new Intent(this, TrackingService.class).setAction(command)
+                    .putExtra(TrackingService.EXTRA_OWNER, owner));
+        } else {
+            snapshot();
+            alert("이 계정에서 제어할 수 있는 산행이 없어요.");
+        }
     }
 
     private boolean hasBluetoothPermission() {
-        return Build.VERSION.SDK_INT < 31 || granted(Manifest.permission.BLUETOOTH_CONNECT);
+        if (Build.VERSION.SDK_INT >= 31) {
+            return granted(Manifest.permission.BLUETOOTH_CONNECT)
+                    && granted(Manifest.permission.BLUETOOTH_SCAN)
+                    && granted(Manifest.permission.BLUETOOTH_ADVERTISE);
+        }
+        return granted(Manifest.permission.ACCESS_FINE_LOCATION);
+    }
+
+    private String[] bluetoothPermissions() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            return new String[]{
+                    Manifest.permission.BLUETOOTH_CONNECT,
+                    Manifest.permission.BLUETOOTH_SCAN,
+                    Manifest.permission.BLUETOOTH_ADVERTISE
+            };
+        }
+        return new String[]{
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+        };
     }
 
     private boolean granted(String permission) {
@@ -492,23 +570,254 @@ public final class TrekkingActivity extends Activity {
         return manager == null ? null : manager.getAdapter();
     }
 
-    private void pairedDevices() throws JSONException {
-        BluetoothAdapter adapter = bluetooth();
-        JSONArray devices = new JSONArray();
-        boolean enabled = adapter != null && adapter.isEnabled();
-        if (enabled) {
-            for (BluetoothDevice device : adapter.getBondedDevices()) {
-                if (device.getType() == BluetoothDevice.DEVICE_TYPE_LE) continue;
-                devices.put(new JSONObject().put("address", device.getAddress())
-                        .put("name", device.getName() == null ? device.getAddress() : device.getName()));
-            }
+    @SuppressWarnings("deprecation")
+    private static BluetoothDevice extractBluetoothDevice(Intent intent) {
+        if (intent == null) return null;
+        if (Build.VERSION.SDK_INT >= 33) {
+            return intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class);
         }
-        send(new JSONObject().put("kind", "devices").put("enabled", enabled).put("devices", devices));
+        return intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+    }
+
+    private static String safeDeviceName(BluetoothDevice device) {
+        if (device == null) return "";
+        try {
+            String n = device.getName();
+            return n == null ? "" : n.trim();
+        } catch (SecurityException ignored) {
+            return "";
+        }
+    }
+
+    private static boolean isAudioOrAccessory(BluetoothDevice device) {
+        try {
+            BluetoothClass btClass = device.getBluetoothClass();
+            if (btClass == null) return false;
+            int major = btClass.getMajorDeviceClass();
+            return major == BluetoothClass.Device.Major.AUDIO_VIDEO
+                    || major == BluetoothClass.Device.Major.WEARABLE
+                    || major == BluetoothClass.Device.Major.PERIPHERAL
+                    || major == BluetoothClass.Device.Major.IMAGING
+                    || major == BluetoothClass.Device.Major.TOY
+                    || major == BluetoothClass.Device.Major.HEALTH;
+        } catch (SecurityException ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isCandidateClassicPeer(BluetoothDevice device) {
+        if (device == null || isAudioOrAccessory(device)) return false;
+        try {
+            if (device.getType() == BluetoothDevice.DEVICE_TYPE_LE) return false;
+            BluetoothClass btClass = device.getBluetoothClass();
+            if (btClass != null && btClass.getMajorDeviceClass() == BluetoothClass.Device.Major.PHONE) {
+                return true;
+            }
+            return !safeDeviceName(device).isEmpty();
+        } catch (SecurityException ignored) {
+            return false;
+        }
+    }
+
+    private void startDeviceScan() {
+        stopDeviceScan(false);
+        BluetoothAdapter adapter = bluetooth();
+        boolean enabled = adapter != null && adapter.isEnabled();
+        if (!enabled) {
+            try {
+                send(new JSONObject()
+                        .put("kind", "devices")
+                        .put("enabled", false)
+                        .put("scanning", false)
+                        .put("devices", new JSONArray()));
+            } catch (JSONException ignored) { }
+            return;
+        }
+
+        long now = SystemClock.elapsedRealtime();
+        GroupLink.DISCOVERED_HOSTS.entrySet().removeIf(e -> now - e.getValue().seenAtMs > HOST_STALE_MS);
+        classicFoundDevices.clear();
+        scanningDevices = true;
+
+        try {
+            BluetoothLeScanner scanner = adapter.getBluetoothLeScanner();
+            if (scanner != null) {
+                ScanSettings settings = new ScanSettings.Builder()
+                        .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                        .build();
+                bleScanCallback = new ScanCallback() {
+                    @Override public void onScanResult(int callbackType, ScanResult result) {
+                        handleBleScanResult(result);
+                    }
+                    @Override public void onBatchScanResults(List<ScanResult> results) {
+                        for (ScanResult r : results) handleBleScanResult(r);
+                    }
+                };
+                scanner.startScan(null, settings, bleScanCallback);
+            }
+        } catch (RuntimeException error) {
+            Log.w("EcoTrekking", "BLE host scan unavailable", error);
+        }
+
+        try {
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(BluetoothDevice.ACTION_FOUND);
+            filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(discoveryReceiver, filter, Context.RECEIVER_EXPORTED);
+            else registerReceiver(discoveryReceiver, filter);
+            discoveryReceiverRegistered = true;
+            if (adapter.isDiscovering()) adapter.cancelDiscovery();
+            adapter.startDiscovery();
+        } catch (RuntimeException error) {
+            Log.w("EcoTrekking", "Classic Bluetooth discovery unavailable", error);
+        }
+
+        emitDiscoveredDevices();
+        scanHandler.postDelayed(scanStopTask, SCAN_WINDOW_MS);
+    }
+
+    private void handleBleScanResult(ScanResult result) {
+        if (result == null) return;
+        ScanRecord record = result.getScanRecord();
+        BluetoothDevice dev = result.getDevice();
+        if (record == null || dev == null || dev.getAddress() == null) return;
+
+        byte[] data = record.getServiceData(GroupLink.PARCEL_UUID_BEACON);
+        List<ParcelUuid> uuids = record.getServiceUuids();
+        boolean hasBeaconUuid = uuids != null && uuids.contains(GroupLink.PARCEL_UUID_BEACON);
+        boolean hasValidPayload = data != null && data.length >= 5 && data[0] == 1;
+        if (!hasValidPayload && !hasBeaconUuid) return;
+
+        String addr = dev.getAddress();
+        GroupLink.DiscoveredHost prev = GroupLink.DISCOVERED_HOSTS.get(addr);
+
+        int mtnIdx = hasValidPayload ? (data[1] & 0xFF) : (prev != null ? prev.mountainIdx : 0);
+        int psm = hasValidPayload ? (((data[2] & 0xFF) << 8) | (data[3] & 0xFF)) : (prev != null ? prev.psm : 0);
+        int roomTag = hasValidPayload ? (data[4] & 0xFF) : (prev != null ? prev.roomTag : 0);
+
+        String hostName = "";
+        byte[] nameBytes = record.getServiceData(GroupLink.PARCEL_UUID_NAME);
+        if (nameBytes != null && nameBytes.length > 0) {
+            hostName = new String(nameBytes, StandardCharsets.UTF_8).trim();
+        }
+        if (hostName.isEmpty() && record.getDeviceName() != null) {
+            hostName = record.getDeviceName().trim();
+        }
+        if (hostName.isEmpty()) hostName = safeDeviceName(dev);
+        if (hostName.isEmpty() && prev != null) hostName = prev.hostName;
+
+        boolean isNewOrImproved = prev == null
+                || (prev.roomTag == 0 && roomTag > 0)
+                || (prev.hostName.isEmpty() && !hostName.isEmpty());
+        GroupLink.DISCOVERED_HOSTS.put(addr, new GroupLink.DiscoveredHost(
+                dev, psm, mtnIdx, roomTag, hostName, result.getRssi(), SystemClock.elapsedRealtime()));
+        if (isNewOrImproved) scheduleDeviceEmit();
+    }
+
+    private void scheduleDeviceEmit() {
+        if (emitScheduled) return;
+        emitScheduled = true;
+        scanHandler.postDelayed(() -> {
+            emitScheduled = false;
+            emitDiscoveredDevices();
+        }, 180L);
+    }
+
+    private void stopDeviceScan(boolean emitAfter) {
+        scanHandler.removeCallbacks(scanStopTask);
+        boolean wasScanning = scanningDevices;
+        scanningDevices = false;
+        BluetoothAdapter adapter = bluetooth();
+        if (bleScanCallback != null) {
+            try {
+                BluetoothLeScanner scanner = adapter == null ? null : adapter.getBluetoothLeScanner();
+                if (scanner != null) scanner.stopScan(bleScanCallback);
+            } catch (RuntimeException ignored) { }
+            bleScanCallback = null;
+        }
+        if (discoveryReceiverRegistered) {
+            try { unregisterReceiver(discoveryReceiver); } catch (RuntimeException ignored) { }
+            discoveryReceiverRegistered = false;
+        }
+        if (wasScanning && adapter != null) {
+            try {
+                if (adapter.isDiscovering()) adapter.cancelDiscovery();
+            } catch (RuntimeException ignored) { }
+        }
+        if (emitAfter && wasScanning) {
+            emitDiscoveredDevices();
+        }
+    }
+
+    private void emitDiscoveredDevices() {
+        if (port == null) return;
+        try {
+            BluetoothAdapter adapter = bluetooth();
+            boolean enabled = adapter != null && adapter.isEnabled();
+            JSONArray devices = new JSONArray();
+            LinkedHashSet<String> seen = new LinkedHashSet<>();
+
+            if (enabled) {
+                long now = SystemClock.elapsedRealtime();
+                ArrayList<Map.Entry<String, GroupLink.DiscoveredHost>> liveHosts = new ArrayList<>();
+                for (Map.Entry<String, GroupLink.DiscoveredHost> entry : GroupLink.DISCOVERED_HOSTS.entrySet()) {
+                    if (now - entry.getValue().seenAtMs <= HOST_STALE_MS) liveHosts.add(entry);
+                }
+                liveHosts.sort((a, b) -> Integer.compare(b.getValue().rssi, a.getValue().rssi));
+
+                for (Map.Entry<String, GroupLink.DiscoveredHost> entry : liveHosts) {
+                    String addr = entry.getKey();
+                    GroupLink.DiscoveredHost h = entry.getValue();
+                    int idx = (h.mountainIdx >= 0 && h.mountainIdx < MOUNTAINS.length) ? h.mountainIdx : 0;
+                    String mtnRaw = MOUNTAINS[idx];
+                    String courseLabel = idx == 0 ? "산책 모드" : mtnRaw;
+                    String roomLabel = h.roomTag > 0 ? ("방 #" + h.roomTag) : "방장";
+                    String hostSuffix = h.hostName.isEmpty() ? "" : (" · " + h.hostName);
+                    devices.put(new JSONObject()
+                            .put("address", addr)
+                            .put("name", "🟢 " + roomLabel + " · " + courseLabel + hostSuffix)
+                            .put("beacon", true)
+                            .put("mountain", mtnRaw));
+                    seen.add(addr);
+                }
+
+                for (Map.Entry<String, String> found : classicFoundDevices.entrySet()) {
+                    String addr = found.getKey();
+                    if (seen.contains(addr)) continue;
+                    devices.put(new JSONObject()
+                            .put("address", addr)
+                            .put("name", "📱 " + found.getValue()));
+                    seen.add(addr);
+                }
+
+                try {
+                    for (BluetoothDevice bonded : adapter.getBondedDevices()) {
+                        String addr = bonded.getAddress();
+                        if (addr == null || seen.contains(addr) || isAudioOrAccessory(bonded)) continue;
+                        String name = safeDeviceName(bonded);
+                        devices.put(new JSONObject()
+                                .put("address", addr)
+                                .put("name", (name.isEmpty() ? addr : name) + " (페어링됨)"));
+                        seen.add(addr);
+                    }
+                } catch (SecurityException ignored) { }
+            }
+
+            send(new JSONObject()
+                    .put("kind", "devices")
+                    .put("enabled", enabled)
+                    .put("scanning", scanningDevices)
+                    .put("devices", devices));
+        } catch (JSONException error) {
+            Log.w("EcoTrekking", "Unable to emit device list", error);
+        }
     }
 
     private void queueLaunch(JSONObject request) {
-        if (pending != null || TrackingService.activeStartedAt != 0
-                || (TrackingService.current != null && TrackingService.current.groupState() != null)) return;
+        if (pending != null || (TrackingService.current != null && TrackingService.current.hasSession())) {
+            alert("지금은 새 산행을 시작할 수 없어요.");
+            return;
+        }
         String mode = request.optString("mode");
         if (!Arrays.asList(MOUNTAINS).contains(request.optString("mountain"))
                 || !Arrays.asList("solo", "host", "join").contains(mode)
@@ -517,25 +826,36 @@ public final class TrekkingActivity extends Activity {
             alert("산과 동행 정보를 확인해 주세요.");
             return;
         }
+        stopDeviceScan(false);
+        pendingOwner = CloudSyncManager.currentOwner(this);
+        if (pendingOwner.isEmpty()) {
+            alert("산행을 시작하려면 먼저 로그인해 주세요.");
+            return;
+        }
         pending = request;
         launchWithPermissions();
     }
 
     private void launchWithPermissions() {
         if (pending == null) return;
+        if (!pendingOwner.equals(CloudSyncManager.currentOwner(this))) {
+            pending = null;
+            alert("계정이 바뀌었어요. 산행을 다시 시작해 주세요.");
+            return;
+        }
         if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION);
             return;
         }
         if (!"solo".equals(pending.optString("mode"))) {
             if (!hasBluetoothPermission()) {
-                requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, BLUETOOTH);
+                requestPermissions(bluetoothPermissions(), BLUETOOTH);
                 return;
             }
             BluetoothAdapter adapter = bluetooth();
             if (adapter == null || !adapter.isEnabled()) {
                 pending = null;
-                alert("Bluetooth를 켜고 동행 휴대폰을 페어링해 주세요.");
+                alert("휴대폰의 Bluetooth를 켠 뒤 다시 시도해 주세요.");
                 return;
             }
         }
@@ -545,7 +865,8 @@ public final class TrekkingActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATION);
             return;
         }
-        Intent intent = new Intent(this, TrackingService.class).setAction(TrackingService.START);
+        Intent intent = new Intent(this, TrackingService.class).setAction(TrackingService.START)
+                .putExtra(TrackingService.EXTRA_OWNER, pendingOwner);
         for (String key : new String[]{"mode", "mountain", "address", "pin", "policy"}) {
             if (pending.has(key)) intent.putExtra(key, pending.optString(key));
         }
@@ -563,8 +884,8 @@ public final class TrekkingActivity extends Activity {
             pending = null;
             alert("동행 모드에 필요한 주변 기기 권한을 허용해 주세요.");
         } else if (code == BLUETOOTH && pending == null) {
-            try { pairedDevices(); }
-            catch (JSONException | RuntimeException error) { alert("페어링된 기기를 읽을 수 없어요."); }
+            try { startDeviceScan(); }
+            catch (RuntimeException error) { alert("주변 방장 기기를 검색할 수 없어요."); }
         } else {
             launchWithPermissions();
         }

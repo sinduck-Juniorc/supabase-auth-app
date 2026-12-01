@@ -30,8 +30,9 @@ function fitNightWindow(field, light) {
   const page = document.documentElement;
   const home = document.querySelector('main');
   const panel = document.getElementById('panel');
-  const controlPanel = 'header, .scene-picker, .storybook-sign, .storybook-group-action';
-  const homeDecor = '.header-lead, .scene-picker, .stats, .storybook-sign';
+  const authScreen = document.getElementById('authScreen');
+  const controlPanel = 'header, .auth-screen-top, .scene-picker, .storybook-sign, .storybook-group-action';
+  const homeDecor = '.header-lead, .auth-brand, .scene-picker, .stats, .storybook-sign';
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const timeouts = new WeakMap();
   const animatedScenes = new Set(['morning', 'night']);
@@ -67,6 +68,7 @@ function fitNightWindow(field, light) {
     if (event.key === 'Enter' || event.key === ' ' || event.key.startsWith('Arrow')) react(event);
   });
   new MutationObserver(refreshFaces).observe(panel, {childList: true});
+  if (authScreen) new MutationObserver(refreshFaces).observe(authScreen, {childList: true});
   new MutationObserver(refreshFaces).observe(page, {attributes: true, attributeFilter: ['data-scene']});
   refreshFaces();
 })();
