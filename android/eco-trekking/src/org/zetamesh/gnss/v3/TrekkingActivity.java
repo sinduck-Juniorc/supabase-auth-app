@@ -165,14 +165,19 @@ public final class TrekkingActivity extends Activity {
             double lon = Math.max(-180.0, Math.min(180.0, Double.parseDouble(uri.getQueryParameter("lon"))));
             int zoom = 16;
             String zParam = uri.getQueryParameter("zoom");
-            if (zParam != null) zoom = Math.max(13, Math.min(17, Integer.parseInt(zParam)));
+            if (zParam != null) zoom = Math.max(11, Math.min(17, Integer.parseInt(zParam)));
+            String rawMode = uri.getQueryParameter("mode");
+            String mode = ("terrain".equals(rawMode) || "hybrid".equals(rawMode)) ? rawMode : "zones";
+            boolean isParkMap = !"zones".equals(mode);
 
             String latStr = String.format(Locale.US, "%.4f", lat);
             String lonStr = String.format(Locale.US, "%.4f", lon);
-            String cacheSpec = "v3-zones:" + latStr + "," + lonStr + ":z" + zoom;
+            String cacheSpec = "v4-" + mode + ":" + latStr + "," + lonStr + ":z" + zoom;
             String hash = shaHex("SHA-256", cacheSpec.getBytes(StandardCharsets.UTF_8));
 
-            File mapDir = new File(getCacheDir(), "maps");
+            File mapDir = isParkMap
+                    ? new File(getFilesDir(), "park_maps")
+                    : new File(getCacheDir(), "maps");
             if (!mapDir.exists()) mapDir.mkdirs();
             File cacheFile = new File(mapDir, hash + ".png");
             if (cacheFile.isFile() && cacheFile.length() > 256) {
@@ -196,10 +201,17 @@ public final class TrekkingActivity extends Activity {
             StringBuilder query = new StringBuilder("https://maps.googleapis.com/maps/api/staticmap?");
             query.append("center=").append(latStr).append(",").append(lonStr)
                     .append("&zoom=").append(zoom)
-                    .append("&size=640x420&scale=2&maptype=roadmap&language=ko")
+                    .append(isParkMap ? "&size=640x640&scale=2" : "&size=640x420&scale=2")
+                    .append("&maptype=").append(isParkMap ? mode : "roadmap")
+                    .append("&language=ko")
                     .append("&key=").append(URLEncoder.encode(apiKey, "UTF-8"));
-            for (String style : ZONE_STYLES) {
-                query.append("&style=").append(URLEncoder.encode(style, "UTF-8"));
+            if (isParkMap) {
+                query.append("&style=").append(URLEncoder.encode("feature:poi.business|visibility:off", "UTF-8"));
+                query.append("&style=").append(URLEncoder.encode("feature:transit|visibility:off", "UTF-8"));
+            } else {
+                for (String style : ZONE_STYLES) {
+                    query.append("&style=").append(URLEncoder.encode(style, "UTF-8"));
+                }
             }
 
             HttpsURLConnection conn = (HttpsURLConnection) new URL(query.toString()).openConnection();
@@ -383,6 +395,11 @@ public final class TrekkingActivity extends Activity {
                     send(new JSONObject().put("kind", "route").put("id", id).put("from", from)
                             .put("route", store.route(id, from)));
                     break;
+                case "mountainWalks":
+                    String mtnName = request.optString("mountain");
+                    send(new JSONObject().put("kind", "mountainWalks").put("mountain", mtnName)
+                            .put("points", store.mountainPoints(mtnName)));
+                    break;
                 case "launch": queueLaunch(request); break;
                 case "stop": serviceCommand(TrackingService.STOP); break;
                 case "beginGroup": serviceCommand(TrackingService.BEGIN_GROUP); break;
@@ -529,7 +546,7 @@ public final class TrekkingActivity extends Activity {
             return;
         }
         Intent intent = new Intent(this, TrackingService.class).setAction(TrackingService.START);
-        for (String key : new String[]{"mode", "mountain", "address", "pin"}) {
+        for (String key : new String[]{"mode", "mountain", "address", "pin", "policy"}) {
             if (pending.has(key)) intent.putExtra(key, pending.optString(key));
         }
         pending = null;

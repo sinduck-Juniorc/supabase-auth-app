@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Build;
 import android.os.IBinder;
@@ -39,6 +40,9 @@ public final class TrackingService extends Service implements LocationListener {
     private LocationManager locations;
     private long hikeId;
     private Location lastPoint;
+    private Location lastSavedPoint;
+    private long lastSavedAtMs;
+    private long keepNoticeUntilMs;
     private long lastSignal;
     private long gpsStartedAt;
     private boolean gap;
@@ -97,8 +101,33 @@ public final class TrackingService extends Service implements LocationListener {
                         group = null;
                         end(completed ? "completed" : "interrupted", info);
                     }
+                    @Override public void fallbackToSolo(String info) {
+                        group = null;
+                        try {
+                            if (hikeId == 0) beginHike(mountain);
+                            toggleGps(true);
+                            if (lastSavedPoint != null && SystemClock.elapsedRealtime() - lastSavedAtMs <= GAP_MS) {
+                                Location seed = new Location(lastSavedPoint);
+                                long nowNs = SystemClock.elapsedRealtimeNanos() - 1_000_000L;
+                                seed.setElapsedRealtimeNanos(nowNs);
+                                lastPoint = seed;
+                                lastSignal = nowNs / 1_000_000L;
+                                gpsStartedAt = lastSignal - 1L;
+                                gap = false;
+                            }
+                            if (locations.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                                locations.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, INTERVAL_MS, 0f, TrackingService.this);
+                            }
+                            message = info;
+                            keepNoticeUntilMs = SystemClock.elapsedRealtime() + 8_000L;
+                            publish();
+                        } catch (RuntimeException error) {
+                            storageFailure(error);
+                        }
+                    }
                     @Override public void changed() { publish(); }
-                }, mountain, intent.getStringExtra("address"), intent.getStringExtra("pin"));
+                }, this::readBatteryPct, mountain, intent.getStringExtra("address"),
+                        intent.getStringExtra("pin"), intent.getStringExtra("policy"));
             } else {
                 beginHike(mountain);
                 toggleGps(true);
@@ -180,10 +209,22 @@ public final class TrackingService extends Service implements LocationListener {
         else group.fix(point.getLatitude(), point.getLongitude(), meters, continued);
     }
 
+    private int readBatteryPct() {
+        BatteryManager bm = getSystemService(BatteryManager.class);
+        int pct = bm == null ? -1 : bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        return (pct >= 1 && pct <= 100) ? pct : -1;
+    }
+
     private void savePoint(double lat, double lon, double meters, boolean continued) {
         try {
             store.addFix(hikeId, lat, lon, elapsed(), meters, continued);
-            message = "";
+            Location saved = new Location(LocationManager.GPS_PROVIDER);
+            saved.setLatitude(lat);
+            saved.setLongitude(lon);
+            saved.setAccuracy(12f);
+            lastSavedPoint = saved;
+            lastSavedAtMs = SystemClock.elapsedRealtime();
+            if (lastSavedAtMs >= keepNoticeUntilMs) message = "";
             publish();
         } catch (RuntimeException error) {
             storageFailure(error);

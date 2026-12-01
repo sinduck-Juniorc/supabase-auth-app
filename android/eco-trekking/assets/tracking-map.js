@@ -1,10 +1,55 @@
 const mountains = [
   {name:'일상 산책', file:'village', visits:0, center:[127.0415,37.5443], kind:'village', pen:[0.47,0.25]},
-  {name:'북한산', file:'bukhansan', visits:7533114, center:[126.977,37.658], pen:[0.46,0.22]},
-  {name:'지리산', file:'jirisan', visits:3227019, center:[127.677,35.337], pen:[0.50,0.64]},
-  {name:'팔공산', file:'palgongsan', visits:3000235, center:[128.695,36.016], pen:[0.60,0.50]},
-  {name:'무등산', file:'mudeungsan', visits:2485851, center:[126.988,35.134], pen:[0.41,0.69]},
-  {name:'내장산', file:'naejangsan', visits:2206914, center:[126.893,35.480], pen:[0.42,0.57]}
+  {
+    name:'북한산', file:'bukhansan', visits:7533114, center:[126.9766,37.6571], pen:[0.46,0.22],
+    parkTile:{lon:126.9766, lat:37.6571, zoom:13},
+    landmarks:[
+      {label:'백운대 836m', kind:'peak', lonLat:[126.97857,37.65863]},
+      {label:'대남문', kind:'ridge', lonLat:[126.97724,37.64555]},
+      {label:'북한산성 입구', kind:'gate', lonLat:[126.95118,37.65870]},
+      {label:'백운대 지원센터', kind:'gate', lonLat:[127.00187,37.65826]}
+    ]
+  },
+  {
+    name:'지리산', file:'jirisan', visits:3227019, center:[127.7251,35.3373], pen:[0.50,0.64],
+    parkTile:{lon:127.7251, lat:35.3373, zoom:13},
+    landmarks:[
+      {label:'천왕봉 1,915m', kind:'peak', lonLat:[127.73058,35.33696]},
+      {label:'장터목 대피소', kind:'ridge', lonLat:[127.71723,35.33057]},
+      {label:'백무동 들머리', kind:'gate', lonLat:[127.69169,35.35288]},
+      {label:'중산리 들머리', kind:'gate', lonLat:[127.75383,35.31930]}
+    ]
+  },
+  {
+    name:'팔공산', file:'palgongsan', visits:3000235, center:[128.6799,36.0160], pen:[0.60,0.50],
+    parkTile:{lon:128.6799, lat:36.0160, zoom:13},
+    landmarks:[
+      {label:'비로봉 1,192m', kind:'peak', lonLat:[128.69587,36.01705]},
+      {label:'동봉 1,167m', kind:'ridge', lonLat:[128.70274,36.01576]},
+      {label:'갓바위', kind:'ridge', lonLat:[128.72082,36.02680]},
+      {label:'수태골 들머리', kind:'gate', lonLat:[128.67930,35.99475]}
+    ]
+  },
+  {
+    name:'무등산', file:'mudeungsan', visits:2485851, center:[126.9957,35.1331], pen:[0.41,0.69],
+    parkTile:{lon:126.9957, lat:35.1331, zoom:12},
+    landmarks:[
+      {label:'천왕봉 1,187m', kind:'peak', lonLat:[127.01076,35.13281]},
+      {label:'서석대 1,100m', kind:'ridge', lonLat:[127.00626,35.13819]},
+      {label:'증심사 입구', kind:'gate', lonLat:[126.97555,35.13323]},
+      {label:'원효사 입구', kind:'gate', lonLat:[126.98970,35.15485]}
+    ]
+  },
+  {
+    name:'내장산', file:'naejangsan', visits:2206914, center:[126.8912,35.4843], pen:[0.42,0.57],
+    parkTile:{lon:126.8912, lat:35.4843, zoom:13},
+    landmarks:[
+      {label:'신선봉 763m', kind:'peak', lonLat:[126.88825,35.47437]},
+      {label:'서래봉 624m', kind:'ridge', lonLat:[126.87949,35.49761]},
+      {label:'내장사 일주문', kind:'gate', lonLat:[126.88368,35.48733]},
+      {label:'일주문 탐방소', kind:'gate', lonLat:[126.90645,35.48856]}
+    ]
+  }
 ];
 
 function mercX(lon, z) { return ((lon + 180) / 360) * 256 * Math.pow(2, z); }
@@ -735,6 +780,53 @@ const STORYBOOK_ASSETS = (() => {
     return entry;
   }
 
+  function getParkTile(lat, lon, zoom, mode) {
+    if (mode !== 'terrain' && mode !== 'hybrid') return null;
+    const latFixed = Number(lat.toFixed(4));
+    const lonFixed = Number(lon.toFixed(4));
+    const key = 'park:' + mode + ':' + latFixed.toFixed(4) + ',' + lonFixed.toFixed(4) + ',z' + zoom;
+    let entry = liveTiles.get(key);
+    if (!entry) {
+      const img = new Image();
+      entry = {
+        img,
+        mode,
+        lat: latFixed,
+        lon: lonFixed,
+        zoom,
+        w: 640,
+        h: 640,
+        ready: false,
+        failed: false,
+        nightCanvas: null,
+        getNightCanvas() {
+          if (this.nightCanvas) return this.nightCanvas;
+          const nw = this.img.naturalWidth || 640;
+          const nh = this.img.naturalHeight || 640;
+          const c = document.createElement('canvas');
+          c.width = nw;
+          c.height = nh;
+          const g = c.getContext('2d');
+          // Soft moonlight glare reduction for Hanok dawn/night theme!
+          g.filter = this.mode === 'terrain'
+            ? 'brightness(0.68) contrast(0.95) saturate(0.82)'
+            : 'brightness(0.76) contrast(1.03) saturate(0.88)';
+          g.drawImage(this.img, 0, 0, nw, nh);
+          g.filter = 'none';
+          g.fillStyle = this.mode === 'terrain' ? 'rgba(18, 30, 52, 0.30)' : 'rgba(14, 24, 44, 0.22)';
+          g.fillRect(0, 0, nw, nh);
+          this.nightCanvas = c;
+          return c;
+        }
+      };
+      img.onload = () => { entry.ready = true; entry.failed = false; notify(); };
+      img.onerror = () => { entry.failed = true; notify(); };
+      img.src = 'staticmap.png?lat=' + latFixed.toFixed(4) + '&lon=' + lonFixed.toFixed(4) + '&zoom=' + zoom + '&mode=' + mode;
+      liveTiles.set(key, entry);
+    }
+    return entry;
+  }
+
 
   const R = 108;
   const SIZE = R * 2 + 4;
@@ -891,6 +983,7 @@ const STORYBOOK_ASSETS = (() => {
     get peninsulaImg() { return peninsulaImg.complete && peninsulaImg.naturalWidth ? peninsulaImg : null; },
     get aerialImg() { return aerialImg.complete && aerialImg.naturalWidth ? aerialImg : null; },
     getGoogleTile,
+    getParkTile,
     paperTile,
     glowSprite,
     renderGlobe,
@@ -950,12 +1043,19 @@ class TrekkingMap {
     this.rawMeters = 0;
     this.snappedMeters = 0;
     this.lines = [];
+    this.trailSource = '';
+    this.parkBaseMode = 'terrain';
+    this.showAllTrails = true;
+    this.walkedPoints = [];
+    this.coverageStats = null;
+    this.coverageCacheKey = '';
     this.recordMeta = null;
     this.showStamps = true;
     this.gpsSnap = true;
     this.is3D = true;
     this.viewTilt = 0.72; // ~41.3° Google Earth Storybook Diorama tilt!
     this.tiltRaf = 0;
+    this.badgeTimer = 0;
     this.pointers = new Map();
     this.zoom = 1;
     this.offset = [0, 0];
@@ -1050,6 +1150,111 @@ class TrekkingMap {
     this.staticViewKey = '';
     this.draw();
     return this.gpsSnap;
+  }
+
+  setParkBaseMode(mode) {
+    if (!['storybook', 'terrain', 'hybrid'].includes(mode)) return this.parkBaseMode;
+    this.parkBaseMode = mode;
+    this.updateParkCaption();
+    this.staticViewKey = '';
+    this.draw();
+    return this.parkBaseMode;
+  }
+
+  setShowAllTrails(on) {
+    this.showAllTrails = Boolean(on);
+    this.staticViewKey = '';
+    this.draw();
+    return this.showAllTrails;
+  }
+
+  setWalkedPoints(points) {
+    this.walkedPoints = Array.isArray(points) ? points : [];
+    this.coverageCacheKey = '';
+    this.staticViewKey = '';
+    this.draw();
+  }
+
+  updateParkCaption() {
+    if (!this.caption || !this.mountain || this.mountain.kind === 'village') return;
+    const src = this.trailSource || '국립공원 탐방로';
+    if (this.parkBaseMode === 'terrain') {
+      this.caption.textContent = 'Google 등고선 지형도 (오프라인 자동 캐시) · ' + src;
+    } else if (this.parkBaseMode === 'hybrid') {
+      this.caption.textContent = 'Google 실제 위성 지도 (오프라인 자동 캐시) · ' + src;
+    } else {
+      this.caption.textContent = src + ' · 등산로 벡터 GPS 보정 & 3D 동화 뷰';
+    }
+  }
+
+  ensureTrailCoverage() {
+    if (!this.lines.length) {
+      this.coverageStats = null;
+      return null;
+    }
+    const routeRef = this.route.length ? this.route : this.rawRoute;
+    const key = this.mountain?.file + ':' + this.lines.length + ':w' + this.walkedPoints.length + ':r' + routeRef.length;
+    if (this.coverageCacheKey === key && this.coverageStats) return this.coverageStats;
+
+    const allWalked = this.walkedPoints.length
+      ? (routeRef.length ? this.walkedPoints.concat(routeRef) : this.walkedPoints)
+      : routeRef;
+    const cosLat = Math.cos((this.mountain?.center?.[1] || 36.5) * Math.PI / 180);
+    // Bucket walked points into ~0.001 deg (~100m) spatial grid for instant O(1) lookup!
+    const grid = new Map();
+    for (let i = 0; i < allWalked.length; i++) {
+      const p = allWalked[i];
+      const gx = Math.floor(p[0] * 1000), gy = Math.floor(p[1] * 1000);
+      const gk = gx + ',' + gy;
+      let cell = grid.get(gk);
+      if (!cell) { cell = []; grid.set(gk, cell); }
+      cell.push(p);
+    }
+    const maxDeg = 48 / 111195;
+    const maxDeg2 = maxDeg * maxDeg;
+    const isNearWalk = (lon, lat) => {
+      if (!grid.size) return false;
+      const gx = Math.floor(lon * 1000), gy = Math.floor(lat * 1000);
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const cell = grid.get((gx + dx) + ',' + (gy + dy));
+          if (!cell) continue;
+          for (let k = 0; k < cell.length; k++) {
+            const dLon = (lon - cell[k][0]) * cosLat;
+            const dLat = lat - cell[k][1];
+            if (dLon * dLon + dLat * dLat <= maxDeg2) return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    let totalMeters = 0;
+    let walkedMeters = 0;
+    const segMask = [];
+    for (let l = 0; l < this.lines.length; l++) {
+      const line = this.lines[l];
+      const mask = new Uint8Array(Math.max(0, line.length - 1));
+      for (let i = 1; i < line.length; i++) {
+        const [x0, y0] = line[i - 1];
+        const [x1, y1] = line[i];
+        const segM = Math.hypot((x1 - x0) * cosLat, y1 - y0) * 111195;
+        totalMeters += segM;
+        if (grid.size && (isNearWalk((x0 + x1) * 0.5, (y0 + y1) * 0.5) || isNearWalk(x0, y0) || isNearWalk(x1, y1))) {
+          mask[i - 1] = 1;
+          walkedMeters += segM;
+        }
+      }
+      segMask.push(mask);
+    }
+    const totalKm = totalMeters / 1000;
+    const walkedKm = walkedMeters / 1000;
+    let percent = totalMeters > 0 ? Math.round((walkedMeters / totalMeters) * 100) : 0;
+    if (walkedMeters >= 80 && percent === 0) percent = 1;
+    if (percent > 100) percent = 100;
+    this.coverageStats = {totalKm, walkedKm, percent, segMask};
+    this.coverageCacheKey = key;
+    return this.coverageStats;
   }
 
   startAmbient() {
@@ -1183,11 +1388,13 @@ class TrekkingMap {
       }
       if (this.mountain !== mountain || !this.canvas.isConnected) return;
       this.lines = data.lines;
+      this.trailSource = data.source || '국립공원 탐방로';
       this.snappedCache = null;
+      this.coverageCacheKey = '';
       this.refreshActiveRoute();
       this.bounds = this.autoFitPending && this.route.length ? this.extent(this.route) : null;
       this.staticViewKey = '';
-      this.caption.textContent = data.source + ' · 등산로 벡터 GPS 보정 & 3D 뷰';
+      this.updateParkCaption();
       this.draw();
     } catch {
       if (this.mountain !== mountain) return;
@@ -1198,12 +1405,30 @@ class TrekkingMap {
 
   dispose() {
     this.stopIntro(false);
+    if (this.badgeTimer) clearTimeout(this.badgeTimer);
     if (this.tiltRaf) cancelAnimationFrame(this.tiltRaf);
     if (this.ambientRaf) cancelAnimationFrame(this.ambientRaf);
     this.ambientRaf = 0;
     this.sceneObserver?.disconnect();
     this.unsubAssets?.();
     this.observer.disconnect();
+  }
+
+  flashBadge(message, durationMs = 2400) {
+    if (!this.badge || this.introState) return;
+    if (this.badgeTimer) clearTimeout(this.badgeTimer);
+    this.badge.textContent = message;
+    this.badge.hidden = false;
+    this.staticViewKey = '';
+    this.draw();
+    this.badgeTimer = setTimeout(() => {
+      this.badgeTimer = 0;
+      if (!this.introState && this.badge) {
+        this.badge.hidden = true;
+        this.staticViewKey = '';
+        this.draw();
+      }
+    }, durationMs);
   }
 
   setRoute(route, autoFit = false, meta = null) {
@@ -1224,15 +1449,26 @@ class TrekkingMap {
   fitRoute() {
     this.stopIntro(false);
     this.routeProgress = 1;
-    if (!this.route.length) return;
-    this.bounds = this.extent(this.route);
+    const targetPts = this.route.length >= 2
+      ? this.route
+      : (this.walkedPoints.length >= 2 ? this.walkedPoints : (this.route.length ? this.route : this.walkedPoints));
+    if (!targetPts || !targetPts.length) {
+      return 'empty';
+    }
+    const ext = this.extent(targetPts);
+    // Pad single-point or very tight clusters slightly (~120m) so zoom stays comfortable
+    if (Math.abs(ext[2] - ext[0]) < 0.0014) { ext[0] -= 0.0008; ext[2] += 0.0008; }
+    if (Math.abs(ext[3] - ext[1]) < 0.0014) { ext[1] -= 0.0008; ext[3] += 0.0008; }
+    this.bounds = ext;
     this.zoom = 1;
     this.offset = [0, 0];
     this.staticViewKey = '';
     this.draw();
+    return this.route.length ? 'active' : 'walked';
   }
 
   fit() {
+    const wasModified = this.bounds !== null || Math.abs(this.zoom - 1) > 0.01 || Math.hypot(this.offset[0], this.offset[1]) > 2;
     this.stopIntro(false);
     this.routeProgress = 1;
     this.autoFitPending = false;
@@ -1241,6 +1477,7 @@ class TrekkingMap {
     this.offset = [0, 0];
     this.staticViewKey = '';
     this.draw();
+    return wasModified;
   }
 
   playIntro(force = false) {
@@ -2157,7 +2394,8 @@ class TrekkingMap {
       return;
     }
     const sinT = Math.sin(tilt), cosT = Math.cos(tilt);
-    const GW = groundCanvas.width, GH = groundCanvas.height;
+    const GW = groundCanvas.naturalWidth || groundCanvas.width;
+    const GH = groundCanvas.naturalHeight || groundCanvas.height;
     const uxLeft = uxCenter - drawW * 0.5;
     const strips = 84;
 
@@ -2216,6 +2454,7 @@ class TrekkingMap {
     let flatOffset;
     let pixelsPerMeter;
     let activeTile = null;
+    let parkTile = null;
     let tileSpec = null;
     let mapScale2D = 1;
     let centerWx = 0, centerWy = 0;
@@ -2242,16 +2481,26 @@ class TrekkingMap {
       pixelsPerMeter = mapScale2D / metersPerBasePx;
       activeTile = STORYBOOK_ASSETS.getGoogleTile(tileSpec.lat, tileSpec.lon, baseZ, this.rawRoute.length ? this.rawRoute : this.route);
     } else {
-      const stretch = Math.cos(lat * Math.PI / 180);
-      const pixelsPerDegree = Math.min(
-        (w - 56) / Math.max(.0015, (xmax - xmin) * stretch),
-        (h - 68) / Math.max(.0015, ymax - ymin)
-      ) * this.zoom * extraScale * (1 + 0.05 * tiltRatio);
+      const pSpec = this.mountain?.parkTile || {lon: this.mountain?.center?.[0] || lon, lat: this.mountain?.center?.[1] || lat, zoom: 13};
+      const baseZ = pSpec.zoom;
+      const minWx = mercX(xmin, baseZ), maxWx = mercX(xmax, baseZ);
+      const minWy = mercY(ymax, baseZ), maxWy = mercY(ymin, baseZ);
+      const fitScale = Math.min(
+        (w - 52) / Math.max(24, maxWx - minWx),
+        (h - 66) / Math.max(24, maxWy - minWy)
+      );
+      mapScale2D = fitScale * this.zoom * extraScale * (1 + 0.05 * tiltRatio);
+      centerWx = (minWx + maxWx) / 2;
+      centerWy = (minWy + maxWy) / 2;
       flatOffset = ([x, y]) => [
-        panX + (x - lon) * stretch * pixelsPerDegree,
-        panY - (y - lat) * pixelsPerDegree
+        panX + (mercX(x, baseZ) - centerWx) * mapScale2D,
+        panY + (mercY(y, baseZ) - centerWy) * mapScale2D
       ];
-      pixelsPerMeter = pixelsPerDegree / 111195;
+      const metersPerBasePx = (156543.03392 * Math.cos(lat * Math.PI / 180)) / Math.pow(2, baseZ);
+      pixelsPerMeter = mapScale2D / metersPerBasePx;
+      if (this.parkBaseMode === 'terrain' || this.parkBaseMode === 'hybrid') {
+        parkTile = STORYBOOK_ASSETS.getParkTile(pSpec.lat, pSpec.lon, baseZ, this.parkBaseMode);
+      }
     }
 
     // Exact 3D Diorama Projector: returns [sx, sy, persp]
@@ -2372,23 +2621,41 @@ class TrekkingMap {
 
       this.drawWarped3DGround(ctx, groundToDraw, w, h, uxCenter, uyCenter, drawW, drawH, tilt, fov, cyOrigin, isNight);
     } else {
-      // Mountain Park 3D Contour Diorama or Offline Fallback
-      const [cx, cy] = project3D(this.mountain.center, 0);
-      const squash = 1 - 0.36 * tiltRatio;
-      for (let ring = 4; ring >= 1; ring--) {
-        const elev = (5 - ring) * 6 * tiltRatio;
-        ctx.save();
-        ctx.beginPath();
-        ctx.ellipse(cx, cy - elev, ring * 58 * this.zoom * extraScale, ring * 42 * squash * this.zoom * extraScale, -0.18, 0, Math.PI * 2);
-        ctx.fillStyle = ring % 2 ? 'rgba(154, 194, 134, 0.32)' : 'rgba(132, 176, 114, 0.25)';
-        ctx.strokeStyle = 'rgba(96, 132, 84, 0.34)';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([6, 5]);
-        ctx.fill(); ctx.stroke();
-        ctx.restore();
+      // Mountain Park: Real Terrain / Real Hybrid Satellite OR Storybook Contour Ground
+      const hasRealParkMap = Boolean(parkTile && parkTile.ready && !parkTile.failed);
+      if (hasRealParkMap) {
+        const tWx = mercX(parkTile.lon, parkTile.zoom);
+        const tWy = mercY(parkTile.lat, parkTile.zoom);
+        const drawW = parkTile.w * mapScale2D;
+        const drawH = parkTile.h * mapScale2D;
+        const uxCenter = panX + (tWx - centerWx) * mapScale2D;
+        const uyCenter = panY + (tWy - centerWy) * mapScale2D;
+        const groundImg = isNight ? parkTile.getNightCanvas() : parkTile.img;
+        this.drawWarped3DGround(ctx, groundImg, w, h, uxCenter, uyCenter, drawW, drawH, tilt, fov, cyOrigin, isNight);
+      } else {
+        const [cx, cy] = project3D(this.mountain.center, 0);
+        const squash = 1 - 0.36 * tiltRatio;
+        for (let ring = 4; ring >= 1; ring--) {
+          const elev = (5 - ring) * 6 * tiltRatio;
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(cx, cy - elev, ring * 58 * this.zoom * extraScale, ring * 42 * squash * this.zoom * extraScale, -0.18, 0, Math.PI * 2);
+          ctx.fillStyle = isNight
+            ? (ring % 2 ? 'rgba(64, 98, 86, 0.32)' : 'rgba(48, 78, 70, 0.26)')
+            : (ring % 2 ? 'rgba(154, 194, 134, 0.32)' : 'rgba(132, 176, 114, 0.25)');
+          ctx.strokeStyle = isNight ? 'rgba(142, 196, 170, 0.30)' : 'rgba(96, 132, 84, 0.34)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([6, 5]);
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+        this.paperPat ||= ctx.createPattern(STORYBOOK_ASSETS.paperTile, 'repeat');
+        if (this.paperPat) { ctx.fillStyle = this.paperPat; ctx.fillRect(0, 0, w, h); }
       }
 
-      if (this.lines.length) {
+      const cov = this.ensureTrailCoverage();
+      if (this.lines.length && this.showAllTrails) {
+        const isSat = hasRealParkMap && this.parkBaseMode === 'hybrid';
         ctx.lineJoin = ctx.lineCap = 'round';
         ctx.beginPath();
         for (const line of this.lines) {
@@ -2397,15 +2664,43 @@ class TrekkingMap {
             if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy);
           });
         }
-        ctx.strokeStyle = 'rgba(255, 252, 242, 0.80)';
-        ctx.lineWidth = 4.2;
+        ctx.strokeStyle = isSat
+          ? 'rgba(255, 250, 224, 0.90)'
+          : (isNight ? 'rgba(18, 28, 44, 0.78)' : 'rgba(255, 252, 242, 0.86)');
+        ctx.lineWidth = isSat ? 4.4 : 4.2;
         ctx.stroke();
-        ctx.strokeStyle = '#437255';
+        ctx.strokeStyle = isSat
+          ? '#249e63'
+          : (isNight ? '#79d6a3' : '#2f6a4b');
         ctx.lineWidth = 2.2;
         ctx.stroke();
       }
-      this.paperPat ||= ctx.createPattern(STORYBOOK_ASSETS.paperTile, 'repeat');
-      if (this.paperPat) { ctx.fillStyle = this.paperPat; ctx.fillRect(0, 0, w, h); }
+
+      // Highlight user's historically walked trail segments on this mountain!
+      if (this.lines.length && cov && cov.walkedKm > 0.02) {
+        ctx.save();
+        ctx.lineJoin = ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (let l = 0; l < this.lines.length; l++) {
+          const line = this.lines[l];
+          const mask = cov.segMask[l];
+          if (!mask) continue;
+          for (let i = 1; i < line.length; i++) {
+            if (!mask[i - 1]) continue;
+            const [x0, y0] = project3D(line[i - 1], 0);
+            const [x1, y1] = project3D(line[i], 0);
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+          }
+        }
+        ctx.strokeStyle = isNight ? 'rgba(255, 238, 166, 0.92)' : 'rgba(255, 250, 228, 0.95)';
+        ctx.lineWidth = 5.6;
+        ctx.stroke();
+        ctx.strokeStyle = isNight ? '#ffb14a' : '#df642c';
+        ctx.lineWidth = 3.1;
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // 2. Storybook Horizon Sky Mist at Top of 3D Diorama
@@ -2547,9 +2842,12 @@ class TrekkingMap {
 
     // 5. Atmospheric Mood Glaze + Night Cottage Lantern Lights
     const cottageWinsScreen = [];
+    const realParkActive = !villageMode && parkTile && parkTile.ready && !parkTile.failed;
     if (isNight) {
-      ctx.fillStyle = 'rgba(16, 26, 50, 0.44)';
-      ctx.fillRect(0, 0, w, h);
+      if (!realParkActive) {
+        ctx.fillStyle = 'rgba(16, 26, 50, 0.44)';
+        ctx.fillRect(0, 0, w, h);
+      }
 
       if (villageMode && activeTile?.fairy?.cottageWindows && projected.length) {
         const wins = activeTile.fairy.cottageWindows;
@@ -2590,6 +2888,9 @@ class TrekkingMap {
 
     if (villageMode && activeTile?.fairy?.zoneLabels) {
       this.drawZoneRibbons(ctx, w, h, activeTile.fairy.zoneLabels, project3D, placedBoxes, isNight);
+    } else if (!villageMode && this.mountain?.landmarks) {
+      this.drawMountainLandmarks(ctx, w, h, this.mountain.landmarks, project3D, placedBoxes, isNight, tiltRatio);
+      this.drawTrailCoverageBadge(ctx, w, isNight, parkTile);
     }
 
     ctx.strokeStyle = 'rgba(108, 92, 64, 0.36)';
@@ -2647,13 +2948,24 @@ class TrekkingMap {
       const t = STORYBOOK_ASSETS.getGoogleTile(spec.lat, spec.lon, spec.zoom, this.rawRoute.length ? this.rawRoute : this.route);
       tileReadyKey = t && t.fairy ? (t.lon + ',' + t.lat + ',' + t.zoom + ',' + (t.hasPaperWash ? 1 : 0)) : 'pending';
     } else {
-      tileReadyKey = 'mtn:' + this.lines.length;
+      const pSpec = this.mountain?.parkTile || {lon: this.mountain?.center?.[0] || 0, lat: this.mountain?.center?.[1] || 0, zoom: 13};
+      const pt = (this.parkBaseMode === 'terrain' || this.parkBaseMode === 'hybrid')
+        ? STORYBOOK_ASSETS.getParkTile(pSpec.lat, pSpec.lon, pSpec.zoom, this.parkBaseMode)
+        : null;
+      tileReadyKey = [
+        'mtn', this.lines.length, this.parkBaseMode,
+        this.showAllTrails ? 1 : 0,
+        this.walkedPoints.length,
+        pt ? (pt.ready ? 'ok' : pt.failed ? 'err' : 'load') : 'sb'
+      ].join(':');
     }
 
     const targetW = Math.round(w * dpr), targetH = Math.round(h * dpr);
     const sKey = [
       targetW, targetH,
       this.zoom.toFixed(4), this.offset[0].toFixed(1), this.offset[1].toFixed(1),
+      this.bounds ? this.bounds.map(v => v.toFixed(4)).join(',') : 'full',
+      (this.badge && !this.badge.hidden) ? 1 : 0,
       this.viewTilt.toFixed(3),
       this.gpsSnap ? 1 : 0,
       scene, this.showStamps ? 1 : 0,
@@ -2713,28 +3025,119 @@ class TrekkingMap {
     const rx = this.route[idx][0] + (this.route[nextIdx][0] - this.route[idx][0]) * frac;
     const ry = this.route[idx][1] + (this.route[nextIdx][1] - this.route[idx][1]) * frac;
 
-    if (villageMode) {
-      const baseZ = this.computeTileSpec().zoom;
-      const minWx = mercX(xmin, baseZ), maxWx = mercX(xmax, baseZ);
-      const minWy = mercY(ymax, baseZ), maxWy = mercY(ymin, baseZ);
-      const fitScale = Math.min(
-        (w - 76) / Math.max(40, maxWx - minWx),
-        (h - 92) / Math.max(40, maxWy - minWy)
-      );
-      const scale = fitScale * this.zoom * camScale;
-      const dx = (mercX(rx, baseZ) - (minWx + maxWx) / 2) * scale;
-      const dy = (mercY(ry, baseZ) - (minWy + maxWy) / 2) * scale;
-      return [-dx * 0.52 * followWeight, -dy * 0.52 * followWeight];
-    }
-    const lon = (xmin + xmax) / 2, lat = (ymin + ymax) / 2;
-    const stretch = Math.cos(lat * Math.PI / 180);
-    const pixelsPerDegree = Math.min(
-      (w - 56) / Math.max(.0015, (xmax - xmin) * stretch),
-      (h - 68) / Math.max(.0015, ymax - ymin)
-    ) * this.zoom * camScale;
-    const dx = (rx - lon) * stretch * pixelsPerDegree;
-    const dy = -(ry - lat) * pixelsPerDegree;
+    const baseZ = villageMode
+      ? this.computeTileSpec().zoom
+      : (this.mountain?.parkTile?.zoom || 13);
+    const minWx = mercX(xmin, baseZ), maxWx = mercX(xmax, baseZ);
+    const minWy = mercY(ymax, baseZ), maxWy = mercY(ymin, baseZ);
+    const fitScale = Math.min(
+      (w - (villageMode ? 76 : 52)) / Math.max(24, maxWx - minWx),
+      (h - (villageMode ? 92 : 66)) / Math.max(24, maxWy - minWy)
+    );
+    const scale = fitScale * this.zoom * camScale;
+    const dx = (mercX(rx, baseZ) - (minWx + maxWx) / 2) * scale;
+    const dy = (mercY(ry, baseZ) - (minWy + maxWy) / 2) * scale;
     return [-dx * 0.52 * followWeight, -dy * 0.52 * followWeight];
+  }
+
+  drawMountainLandmarks(ctx, w, h, landmarks, project3D, placedBoxes, isNight, tiltRatio) {
+    if (!landmarks || !landmarks.length) return;
+    ctx.save();
+    ctx.font = '700 11px system-ui, sans-serif';
+    for (let i = 0; i < landmarks.length; i++) {
+      const lm = landmarks[i];
+      const isPeak = lm.kind === 'peak';
+      const isGate = lm.kind === 'gate';
+      const stemH = (isPeak ? 15 : 11) + 4 * tiltRatio;
+      const [sx, sy] = project3D(lm.lonLat, 0);
+      if (sx < 14 || sx > w - 14 || sy < 24 || sy > h - 18) continue;
+
+      const icon = isPeak ? '▲ ' : (isGate ? '⚑ ' : '• ');
+      const text = icon + lm.label;
+      const tw = ctx.measureText(text).width;
+      const pw = tw + 13, ph = 20;
+      let bx = Math.max(8, Math.min(w - pw - 8, sx - pw * 0.5));
+      let by = sy - stemH - ph;
+
+      // Avoid overlapping previously placed route callouts or neighboring pins!
+      let collided = false;
+      if (placedBoxes) {
+        for (let k = 0; k < placedBoxes.length; k++) {
+          const b = placedBoxes[k];
+          if (bx < b[2] + 4 && bx + pw > b[0] - 4 && by < b[3] + 4 && by + ph > b[1] - 4) {
+            if (!isPeak) { collided = true; break; }
+            by = Math.max(44, b[1] - ph - 5);
+          }
+        }
+      }
+      if (collided) continue;
+      if (placedBoxes) placedBoxes.push([bx, by, bx + pw, by + ph]);
+
+      // Ground pin dot + miniature wooden/brass post
+      ctx.strokeStyle = isPeak ? '#c8892b' : (isNight ? '#b5c8dc' : '#5e452b');
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx, by + ph);
+      ctx.stroke();
+
+      ctx.fillStyle = isPeak ? '#f4b942' : (isGate ? '#4d8b63' : '#d88b4b');
+      ctx.strokeStyle = '#fff9e6';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, isPeak ? 4.2 : 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Storybook signpost pill
+      ctx.fillStyle = isPeak
+        ? (isNight ? 'rgba(54, 42, 22, 0.94)' : 'rgba(255, 245, 212, 0.96)')
+        : (isNight ? 'rgba(24, 35, 52, 0.91)' : 'rgba(252, 248, 236, 0.93)');
+      ctx.strokeStyle = isPeak
+        ? (isNight ? '#f0c76e' : '#b87d24')
+        : (isNight ? 'rgba(182, 206, 224, 0.62)' : 'rgba(115, 84, 48, 0.62)');
+      ctx.lineWidth = isPeak ? 1.5 : 1.1;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, pw, ph, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isPeak
+        ? (isNight ? '#ffe6a3' : '#5c360c')
+        : (isNight ? '#eef5ff' : '#2a3d31');
+      ctx.fillText(text, bx + 6.5, by + 13.8);
+    }
+    ctx.restore();
+  }
+
+  drawTrailCoverageBadge(ctx, w, isNight, parkTile) {
+    const cov = this.coverageStats || this.ensureTrailCoverage();
+    if (!cov || !this.mountain) return;
+    const badgeHidden = !this.badge || this.badge.hidden;
+    const boxX = 10;
+    const boxY = badgeHidden ? 10 : 42;
+    const loadingSuffix = (parkTile && !parkTile.ready && !parkTile.failed) ? ' · 지도 불러오는 중…' : '';
+    const text = cov.walkedKm >= 0.05
+      ? (this.mountain.name + ' 탐방로 ' + cov.percent + '% 걸음 (' + cov.walkedKm.toFixed(1) + '/' + cov.totalKm.toFixed(1) + 'km)' + loadingSuffix)
+      : (this.mountain.name + ' 탐방로 ' + cov.percent + '% 걸음 · 총 ' + cov.totalKm.toFixed(1) + 'km' + loadingSuffix);
+
+    ctx.save();
+    ctx.font = '650 11px system-ui, sans-serif';
+    const boxW = Math.min(w - 130, ctx.measureText(text).width + 18);
+    if (boxW < 96) { ctx.restore(); return; }
+    ctx.fillStyle = isNight ? 'rgba(24, 34, 52, 0.88)' : 'rgba(255, 250, 238, 0.92)';
+    ctx.strokeStyle = cov.percent > 0
+      ? (isNight ? 'rgba(244, 198, 104, 0.72)' : 'rgba(196, 118, 52, 0.65)')
+      : 'rgba(138, 120, 88, 0.48)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, boxW, 25, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isNight ? '#fff5da' : '#352616';
+    ctx.fillText(text, boxX + 9, boxY + 16.2, boxW - 16);
+    ctx.restore();
   }
 
   drawZoomingArt(ctx, img, w, h, fx, fy, scale, alpha) {
