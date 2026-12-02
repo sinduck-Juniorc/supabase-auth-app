@@ -1150,9 +1150,10 @@ function bindTrailPreview(view) {
       button.type = 'button';
       button.dataset.trail = trail.id;
       appendTrailName(button, trail, destinationPicker.value);
-      if (trail.officialName) {
+      if (trail.officialName || trail.status !== 'ready') {
         const official = document.createElement('small');
-        official.textContent = trail.officialName;
+        const tag = trail.status === 'pending' ? '미리보기 준비 중' : trail.status !== 'ready' ? '경로 데이터 없음' : '';
+        official.textContent = [trail.officialName, tag].filter(Boolean).join(' · ');
         button.append(official);
       }
       button.onclick = () => {
