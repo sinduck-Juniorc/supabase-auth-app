@@ -391,8 +391,10 @@ const SPECS = {
       baekhakbong: { name: '백학봉', type: 'summit', elevationMeters: 651, coord: [126.882265, 35.448860] },
       sangwangbong: { name: '백암산 상왕봉', shortName: '상왕봉', type: 'summit', elevationMeters: 741, coord: [126.868469, 35.461280] },
     },
-    keepExistingIds: ['iljumun-seoraebong', 'iljumun-sinseonbong'],
+    keepExistingIds: [],
     routes: [
+      { id: 'iljumun-seoraebong', officialName: '일주문~벽련암~서래봉 코스', kind: 'oneWay', difficulty: '보통', destination: 'seoraebong', stops: ['iljumun', 'byeongnyeonam', 'seoraebong'] },
+      { id: 'iljumun-sinseonbong', officialName: '일주문~내장사~금선계곡~신선봉 코스', kind: 'oneWay', difficulty: '보통', destination: 'sinseonbong', stops: ['iljumun', 'naejangsa', 'geumseonValley', 'sinseonJct', 'sinseonbong'] },
       { id: 'seoraebong-loop', officialName: '서래봉 순환 코스', kind: 'loop', difficulty: '보통', destination: 'seoraebong', stops: ['iljumun', 'byeongnyeonam', 'seoraebong', 'bulchulbong', 'wonjeogam', 'naejangsa', 'iljumun'] },
       { id: 'nature-loop', officialName: '원적골 자연관찰로', kind: 'loop', difficulty: '쉬움', destination: 'wonjeogam', stops: ['iljumun', 'naejangsa', 'wonjeogam', 'byeongnyeonam', 'iljumun'] },
       { id: 'knps-uhwajeong-maple', officialName: '우화정·단풍터널·내장사 산책 코스', kind: 'outAndBack', difficulty: '쉬움', destination: 'naejangsa', stops: ['uhwajeong', 'mapleTunnel', 'naejangsa', 'mapleTunnel', 'uhwajeong'] },
@@ -429,7 +431,17 @@ for (const [mtn, spec] of Object.entries(SPECS)) {
     mergedBgLines = [...base.lines, ...palTrails];
   }
 
-  const graph = buildGraph([...base.lines, ...knpsLines, ...osmWayLines], 34);
+  const dedupLines = (arr) => {
+    const seen = new Set();
+    return arr.filter((seg) => {
+      const k = seg[0].join(',') + '|' + seg[seg.length - 1].join(',') + '|' + seg.length;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  };
+  mergedBgLines = dedupLines(mergedBgLines);
+  const graph = buildGraph([...mergedBgLines, ...osmWayLines], 34);
   const placeCoords = {};
   const cleanPlaces = { ...base.places };
   for (const [id, info] of Object.entries(spec.places)) {

@@ -6,12 +6,12 @@
   "baseline_tag": "zetamesh-v2.0.0",
   "baseline_commit": "1cf897fe85480fdd0773cc8286746a9e739aa405",
   "package": "org.zetamesh.gnss.v3",
-  "app_version": "0.4.20",
-  "version_code": 36,
+  "app_version": "0.4.21",
+  "version_code": 37,
   "service_name": "에코 트레킹",
   "service_name_meaning": "저전력으로 등산 및 일상 걷기 경로를 기록하는 서비스",
-  "last_completed": "EcoTrekking 0.4.20에서 팔공산국립공원(13개 코스·갓바위/동화사/파계사 포함) 및 무등산국립공원(12개 코스·원효사/증심사/규봉암 포함) 실제 연속 좌표 연결 및 타일 범위 검증을 완료했다.",
-  "next_work": "Android 실기기에서 목적지 선택과 미리보기 동작을 확인하고, 내장산 서래봉 및 원적골 순환의 연속 좌표를 확보한다. 0.4.4의 실계정과 OS 작업 검증은 인계 문서에 기록되어 있다.",
+  "last_completed": "EcoTrekking 0.4.21에서 내장산국립공원(12개 코스·서래봉 순환·원적골 자연관찰로·백양사 포함)까지 5대 산 총 72개 전 코스의 실제 연속 좌표 연결 및 3종 지도(등고선·위성·동화) 검증을 완료했다.",
+  "next_work": "실기기에서 5대 산(72개 코스) 미리보기와 동행·세션 유지를 최종 점검한다.",
   "handoff": "docs/SESSION_RESUME_ko.md",
   "changelog": "versions/v3/CHANGELOG_ko.md"
 }
