@@ -1260,13 +1260,13 @@ class TrekkingMap {
     const cLat = (ymin + ymax) / 2;
     const span = Math.max(xmax - xmin, ymax - ymin);
     // Keep default cached tile when the focused route is already inside it
-    if (Math.abs(cLon - def.lon) < 0.025 && Math.abs(cLat - def.lat) < 0.020 && span < 0.055) {
+    if (Math.abs(cLon - def.lon) < 0.035 && Math.abs(cLat - def.lat) < 0.030 && span < 0.075) {
       return def;
     }
-    const zoom = span > 0.14 ? 11 : span > 0.07 ? 12 : span > 0.03 ? 13 : 14;
+    const zoom = span > 0.14 ? 11 : 12;
     return {
-      lon: Math.round(cLon * 200) / 200,
-      lat: Math.round(cLat * 200) / 200,
+      lon: Math.round(cLon / 0.06) * 0.06,
+      lat: Math.round(cLat / 0.06) * 0.06,
       zoom
     };
   }

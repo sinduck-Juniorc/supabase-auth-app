@@ -67,7 +67,7 @@ public final class TrekkingActivity extends Activity {
     private static final String ORIGIN = "https://ecotrekking.appassets.androidplatform.net";
     private static final String PAGE = ORIGIN + "/index.html";
     private static final String[] MOUNTAINS = {"일상 산책", "북한산", "지리산", "팔공산", "무등산", "내장산"};
-    private static final int MAX_DAILY_MAP_CALLS = 50;
+    private static final int MAX_DAILY_MAP_CALLS = 200;
     private static final String[] ZONE_STYLES = {
             "feature:all|element:labels|visibility:off",
             "feature:transit|visibility:off",

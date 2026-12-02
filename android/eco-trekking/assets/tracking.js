@@ -1106,9 +1106,9 @@ function attachMap(item, autoFitRoute = false) {
 }
 
 function parkMapBarHtml() {
+  parkAllTrails = true;
   return '<div class="park-map-bar" id="parkMapBar" role="group" aria-label="등산로 및 배경 지도 설정">' +
-    '<button type="button" id="checkAllTrails" class="park-trail-check' + (parkAllTrails ? ' checked' : '') +
-    '" aria-pressed="' + String(parkAllTrails) + '">' + (parkAllTrails ? '✓ 전체 등산로' : '☐ 전체 등산로') + '</button>' +
+    '<button type="button" id="checkAllTrails" class="park-trail-check checked" aria-pressed="true" disabled>✓ 전체 등산로</button>' +
     '<div class="park-base-switch" role="group" aria-label="배경 지도 종류">' +
     '<button type="button" data-park-base="terrain" class="' + (parkBaseMode === 'terrain' ? 'active' : '') + '">등고선</button>' +
     '<button type="button" data-park-base="hybrid" class="' + (parkBaseMode === 'hybrid' ? 'active' : '') + '">위성</button>' +
@@ -1322,28 +1322,19 @@ function showMap() {
   loadPreviewOptions(displayCourse, courseLoaded);
 
   const syncBarUi = () => {
+    parkAllTrails = true;
     const chk = panel.querySelector('#checkAllTrails');
     if (chk) {
-      chk.classList.toggle('checked', parkAllTrails);
-      chk.setAttribute('aria-pressed', String(parkAllTrails));
-      chk.textContent = parkAllTrails ? '✓ 전체 등산로' : '☐ 전체 등산로';
+      chk.classList.add('checked');
+      chk.setAttribute('aria-pressed', 'true');
+      chk.textContent = '✓ 전체 등산로';
+      chk.disabled = true;
     }
     panel.querySelectorAll('[data-park-base]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.parkBase === parkBaseMode);
     });
   };
-  const chkBtn = panel.querySelector('#checkAllTrails');
-  if (chkBtn) {
-    chkBtn.onclick = () => {
-      parkAllTrails = !parkAllTrails;
-      mapView.setShowAllTrails(parkAllTrails);
-      if (parkAllTrails && parkBaseMode === 'storybook') {
-        parkBaseMode = lastRealParkMode || 'terrain';
-        mapView.setParkBaseMode(parkBaseMode);
-      }
-      syncBarUi();
-    };
-  }
+  mapView.setShowAllTrails(true);
   panel.querySelectorAll('[data-park-base]').forEach(btn => {
     btn.onclick = () => {
       const mode = btn.dataset.parkBase;
