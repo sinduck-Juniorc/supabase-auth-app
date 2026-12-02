@@ -610,14 +610,14 @@ final class CloudSyncManager {
         int restored = 0;
         while (true) {
             String pageUrl = ownHikes + "&select=client_uid,mountain,started_ms,elapsed_ms,meters,points,status&order=client_uid.asc&limit=200"
-                    + (afterUid.isEmpty() ? "" : "&client_uid=gt." + quoteFilterValue(afterUid));
+                    + (afterUid.isEmpty() ? "" : "&client_uid=gt." + encodeFilterValue(afterUid));
             JSONArray ids = readCloudRows(app, pageUrl);
             if (ids.length() == 0) break;
             for (int i = 0; i < ids.length(); i++) {
                 JSONObject metadata = ids.getJSONObject(i);
                 String uid = metadata.getString("client_uid");
                 if (!store.hasSyncedHike(userId, uid)) {
-                    String detailUrl = ownHikes + "&client_uid=eq." + quoteFilterValue(uid) + "&select=route_points";
+                    String detailUrl = ownHikes + "&client_uid=eq." + encodeFilterValue(uid) + "&select=route_points";
                     restored += restoreCloudRoute(app, store, userId, metadata, detailUrl);
                 }
                 afterUid = uid;
@@ -651,8 +651,8 @@ final class CloudSyncManager {
         return new SyncSummary(uploaded, restored);
     }
 
-    private static String quoteFilterValue(String value) {
-        return Uri.encode("\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"");
+    private static String encodeFilterValue(String value) {
+        return Uri.encode(value);
     }
 
     private static JSONArray readCloudRows(Context app, String url) throws Exception {

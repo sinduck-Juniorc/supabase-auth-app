@@ -272,7 +272,7 @@ final class HikeStore extends SQLiteOpenHelper {
 
     boolean hasSyncedHike(String owner, String uid) {
         try (Cursor rows = getReadableDatabase().rawQuery(
-                "SELECT 1 FROM hike WHERE owner_id=? AND client_uid=? AND synced=1", new String[]{owner, uid})) {
+                "SELECT 1 FROM hike WHERE owner_id=? AND client_uid=?", new String[]{owner, uid})) {
             return rows.moveToFirst();
         }
     }
@@ -280,8 +280,14 @@ final class HikeStore extends SQLiteOpenHelper {
     int importCloudHike(String owner, JSONObject item, JsonReader route) throws JSONException, IOException {
         String uid = item.getString("client_uid");
         long started = item.getLong("started_ms");
+        if (uid.isEmpty() || started <= 0) return 0;
         route.beginArray();
-        if (!route.hasNext() || uid.isEmpty() || started <= 0) throw new IOException("Invalid cloud hike");
+        if (!route.hasNext()) {
+            route.endArray();
+            route.endObject();
+            route.endArray();
+            return 0;
+        }
 
         synchronized (WRITE_LOCK) {
             SQLiteDatabase db = getWritableDatabase();

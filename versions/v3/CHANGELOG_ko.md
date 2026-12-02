@@ -1,5 +1,10 @@
 # 에코 트레킹 변경 및 검증 이력
 
+## EcoTrekking 0.4.23 (versionCode 39)
+
+- 클라우드 기록 복원 시 `CloudSyncManager.quoteFilterValue()`가 `client_uid=eq.` 값 앞뒤에 큰따옴표(`"..."`)를 붙여 PostgREST가 리터럴 따옴표 문자열로 조회하면서 빈 배열(`[]`)이 반환돼 기록 다운로드가 누락되던 버그를 `Uri.encode(value)`로 수정했다.
+- `HikeStore.importCloudHike()`에서 빈 좌표 행이 있어도 전체 동기화가 중단되지 않도록 방어 로직을 보강했다.
+
 ## EcoTrekking 0.4.22 (versionCode 38)
 
 - 운영 DB(`supabase-auth-app`, `bonejjsjfagjpdbxqwyz`)와 완전히 분리된 테스트 전용 Supabase 프로젝트(`supabase-auth-app-staging`, `kqnjccflulkimvwkuvgk`, 서울 리전)를 생성하고 동일한 테이블·RLS·아이디 찾기 RPC 마이그레이션 및 보안·성능 점검(`lints: 0`)을 완료했다.
