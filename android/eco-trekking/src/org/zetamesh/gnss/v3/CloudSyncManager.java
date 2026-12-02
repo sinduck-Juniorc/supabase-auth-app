@@ -58,6 +58,21 @@ final class CloudSyncManager {
             JSONObject cfg = new JSONObject(new String(readBytes(in, 8192), StandardCharsets.UTF_8));
             cachedUrl = cfg.optString("url", "").trim().replaceAll("/+$", "");
             cachedKey = cfg.optString("publishableKey", "").trim();
+            if (!cachedUrl.isEmpty()) {
+                SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                String prevUrl = prefs.getString("auth_server_url", "");
+                if (!prevUrl.isEmpty() && !prevUrl.equals(cachedUrl)) {
+                    prefs.edit()
+                            .remove("access_token")
+                            .remove("refresh_token")
+                            .remove("user_id")
+                            .remove("expires_at")
+                            .putString("auth_server_url", cachedUrl)
+                            .apply();
+                } else if (prevUrl.isEmpty()) {
+                    prefs.edit().putString("auth_server_url", cachedUrl).apply();
+                }
+            }
         } catch (Exception ignored) {
             cachedUrl = "";
             cachedKey = "";

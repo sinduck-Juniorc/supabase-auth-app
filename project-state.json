@@ -6,12 +6,12 @@
   "baseline_tag": "zetamesh-v2.0.0",
   "baseline_commit": "1cf897fe85480fdd0773cc8286746a9e739aa405",
   "package": "org.zetamesh.gnss.v3",
-  "app_version": "0.4.21",
-  "version_code": 37,
+  "app_version": "0.4.22",
+  "version_code": 38,
   "service_name": "에코 트레킹",
   "service_name_meaning": "저전력으로 등산 및 일상 걷기 경로를 기록하는 서비스",
-  "last_completed": "EcoTrekking 0.4.21에서 내장산국립공원(12개 코스·서래봉 순환·원적골 자연관찰로·백양사 포함)까지 5대 산 총 72개 전 코스의 실제 연속 좌표 연결 및 3종 지도(등고선·위성·동화) 검증을 완료했다.",
-  "next_work": "실기기에서 5대 산(72개 코스) 미리보기와 동행·세션 유지를 최종 점검한다.",
+  "last_completed": "EcoTrekking 0.4.22에서 테스트용 Supabase 서버(supabase-auth-app-staging)를 별도 구축·검증하고 공존 설치 가능한 테스트 APK(EcoTrekking-TEST-0.4.22.apk) 빌드 파이프라인을 분리했다.",
+  "next_work": "EcoTrekking-TEST-0.4.22.apk로 블루투스 동행 및 테스트 서버 연동을 실측한 뒤 이상 없으면 development/v3를 main 브랜치로 병합한다.",
   "handoff": "docs/SESSION_RESUME_ko.md",
   "changelog": "versions/v3/CHANGELOG_ko.md"
 }

@@ -1,5 +1,10 @@
 # 에코 트레킹 변경 및 검증 이력
 
+## EcoTrekking 0.4.22 (versionCode 38)
+
+- 운영 DB(`supabase-auth-app`, `bonejjsjfagjpdbxqwyz`)와 완전히 분리된 테스트 전용 Supabase 프로젝트(`supabase-auth-app-staging`, `kqnjccflulkimvwkuvgk`, 서울 리전)를 생성하고 동일한 테이블·RLS·아이디 찾기 RPC 마이그레이션 및 보안·성능 점검(`lints: 0`)을 완료했다.
+- `build.ps1`에 `-Environment staging|prod` 옵션을 추가해, 기존 운영 앱과 한 휴대폰에 동시 설치할 수 있는 테스트 전용 앱(`에코 트레킹 TEST`, 패키지 `org.zetamesh.gnss.v3.staging`) 빌드 체계를 구축했다.
+
 ## EcoTrekking 0.4.21 (versionCode 37)
 
 - 내장산국립공원 12개 코스(기존 미확보였던 `서래봉 순환`·`원적골 자연관찰로`를 포함한 우화정·단풍터널·신선봉·연자봉·8봉 능선 일주·순창새재·백양사~백학봉~상왕봉 등, KNPS SHP 19개 탐방로 + OSM 총 96개 초록 등산로)를 실제 연속 좌표로 연결·검증 완료했다.

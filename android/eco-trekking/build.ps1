@@ -1,6 +1,7 @@
 ﻿param(
     [Parameter(Mandatory)][string]$Sdk,
     [Parameter(Mandatory)][string]$Jdk,
+    [ValidateSet('prod','staging')][string]$Environment = 'prod',
     [string]$Output = "$PSScriptRoot/build",
     [string]$MapsKeyFile = "",
     [string]$SupabaseConfigFile = ""
@@ -25,7 +26,8 @@ $signed = Join-Path $work 'signed.apk'
 $key = Join-Path $build 'eco-trekking-debug.keystore'
 $manifest = [xml][IO.File]::ReadAllText((Join-Path $PSScriptRoot 'AndroidManifest.xml'))
 $version = $manifest.DocumentElement.GetAttribute('versionName', 'http://schemas.android.com/apk/res/android')
-$apk = Join-Path $build "EcoTrekking-$version.apk"
+$apkName = if ($Environment -eq 'staging') { "EcoTrekking-TEST-$version.apk" } else { "EcoTrekking-$version.apk" }
+$apk = Join-Path $build $apkName
 
 function Run([string]$executable, [string[]]$arguments) {
     & $executable @arguments
@@ -49,22 +51,35 @@ try {
         Write-Warning 'No local Maps API key file found; APK will run in offline watercolor fallback mode.'
     }
 
-    $sbCandidates = @(@($SupabaseConfigFile, $env:ECO_SUPABASE_CONFIG_FILE, "$HOME/Desktop/api key 매우 즁요/supabase-config.json") |
+    $defaultSbPath = if ($Environment -eq 'staging') {
+        "$HOME/Desktop/api key 매우 즁요/supabase-config-staging.json"
+    } else {
+        "$HOME/Desktop/api key 매우 즁요/supabase-config.json"
+    }
+    $sbCandidates = @(@($SupabaseConfigFile, $env:ECO_SUPABASE_CONFIG_FILE, $defaultSbPath) |
         Where-Object { $_ -and (Test-Path -LiteralPath $_) })
     if ($sbCandidates.Count -gt 0) {
         $resolvedSbFile = (Resolve-Path -LiteralPath $sbCandidates[0]).Path
         Copy-Item -LiteralPath $resolvedSbFile -Destination (Join-Path $stagedAssets 'supabase-config.json') -Force
-        Write-Output 'Packaged local Supabase cloud config into transient APK assets (untracked).'
+        Write-Output "Packaged local Supabase ($Environment) cloud config into transient APK assets (untracked)."
     } else {
-        Write-Warning 'No local supabase-config.json found; APK will run in local-only storage mode.'
+        Write-Warning "No local Supabase ($Environment) config found; APK will run in local-only storage mode."
     }
+
+    $manifestToLink = Join-Path $work 'AndroidManifest.xml'
+    $rawManifest = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'AndroidManifest.xml'), [Text.Encoding]::UTF8)
+    if ($Environment -eq 'staging') {
+        $rawManifest = $rawManifest.Replace('package="org.zetamesh.gnss.v3"', 'package="org.zetamesh.gnss.v3.staging"')
+        $rawManifest = $rawManifest.Replace('android:label="에코 트레킹"', 'android:label="에코 트레킹 TEST"')
+    }
+    [IO.File]::WriteAllText($manifestToLink, $rawManifest, [Text.UTF8Encoding]::new($false))
 
     $sources = @(Get-ChildItem -LiteralPath "$PSScriptRoot/src" -Filter '*.java' -File -Recurse | ForEach-Object FullName)
     Run "$Jdk/bin/javac.exe" (@('-encoding','UTF-8','-source','8','-target','8','-bootclasspath',
         "$tools/core-lambda-stubs.jar;$platform",'-d',$classes) + $sources)
     $compiled = @(Get-ChildItem -LiteralPath $classes -Filter '*.class' -File -Recurse | ForEach-Object FullName)
     Run "$tools/d8.bat" (@('--lib',$platform,'--min-api','30','--output',$dex) + $compiled)
-    Run "$tools/aapt2.exe" @('link','-I',$platform,'--manifest',"$PSScriptRoot/AndroidManifest.xml",
+    Run "$tools/aapt2.exe" @('link','-I',$platform,'--manifest',$manifestToLink,
         '-A',$stagedAssets,'-o',$unsigned)
     $zip = [IO.Compression.ZipFile]::Open($unsigned, [IO.Compression.ZipArchiveMode]::Update)
     try {

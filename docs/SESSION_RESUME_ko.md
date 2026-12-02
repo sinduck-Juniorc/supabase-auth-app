@@ -2,8 +2,9 @@
 
 ## 현재 작업 상태 (2026-12-02)
 
-현재 작업 버전은 `0.4.21` (`versionCode=37`)이다. Android 패키지는 `org.zetamesh.gnss.v3`이다.
+현재 작업 버전은 `0.4.22` (`versionCode=38`)이다. 운영 패키지는 `org.zetamesh.gnss.v3`, 테스트(Staging) 패키지는 `org.zetamesh.gnss.v3.staging` (`에코 트레킹 TEST`)이다.
 
+- `0.4.22`는 테스트용 Supabase 프로젝트(`supabase-auth-app-staging`, `kqnjccflulkimvwkuvgk`)와 운영 프로젝트(`supabase-auth-app`, `bonejjsjfagjpdbxqwyz`)를 분리하고 `build.ps1 -Environment staging|prod` 파이프라인을 구축했다. 자세한 절차는 [배포 및 환경 분리 안내](DEPLOYMENT_ko.md)에 기록했다.
 - `0.4.21`은 5대 국립공원(북한산 15 · 지리산 20 · 팔공산 13 · 무등산 12 · 내장산 12 = 총 72개 전 코스)을 국립공원공단 SHP 및 OSM 실제 연속 좌표로 연결·검증 완료했으며, 외곽 코스 등고선/위성/동화 3종 지도 타일 자동 맞춤과 초록 등산로 상시 표시를 통합했다.
 
 - 로컬 0.4.13은 통과 순서대로 코스 이름을 생성하며, 지리산에 공식 좌표를 바탕으로 재생 가능한 12개 경로를 추가했다. 원본 위치와 확인한 범위는 [지리산 데이터 조사](JIRISAN_TRAIL_AUDIT_ko.md)에 기록했다.

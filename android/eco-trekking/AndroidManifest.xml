@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.zetamesh.gnss.v3" android:versionCode="37" android:versionName="0.4.21">
+    package="org.zetamesh.gnss.v3" android:versionCode="38" android:versionName="0.4.22">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -19,13 +19,13 @@
     <application android:label="에코 트레킹" android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
-        <activity android:name=".TrekkingActivity" android:exported="true">
+        <activity android:name="org.zetamesh.gnss.v3.TrekkingActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <service android:name=".TrackingService" android:foregroundServiceType="location|connectedDevice" android:exported="false" />
-        <service android:name=".CloudKeepAliveJobService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+        <service android:name="org.zetamesh.gnss.v3.TrackingService" android:foregroundServiceType="location|connectedDevice" android:exported="false" />
+        <service android:name="org.zetamesh.gnss.v3.CloudKeepAliveJobService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
     </application>
 </manifest>
