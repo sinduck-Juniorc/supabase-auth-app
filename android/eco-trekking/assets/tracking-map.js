@@ -799,6 +799,8 @@ const STORYBOOK_ASSETS = (() => {
         ready: false,
         failed: false,
         nightCanvas: null,
+        storybookCanvas: null,
+        nightStorybookCanvas: null,
         getNightCanvas() {
           if (this.nightCanvas) return this.nightCanvas;
           const nw = this.img.naturalWidth || 640;
@@ -816,6 +818,42 @@ const STORYBOOK_ASSETS = (() => {
           g.fillStyle = this.mode === 'terrain' ? 'rgba(18, 30, 52, 0.30)' : 'rgba(14, 24, 44, 0.22)';
           g.fillRect(0, 0, nw, nh);
           this.nightCanvas = c;
+          return c;
+        },
+        getStorybookCanvas(paper, isNight) {
+          if (isNight && this.nightStorybookCanvas) return this.nightStorybookCanvas;
+          if (!isNight && this.storybookCanvas) return this.storybookCanvas;
+          const nw = this.img.naturalWidth || 640;
+          const nh = this.img.naturalHeight || 640;
+          const c = document.createElement('canvas');
+          c.width = nw;
+          c.height = nh;
+          const g = c.getContext('2d');
+          g.filter = isNight
+            ? 'brightness(0.66) sepia(0.32) hue-rotate(140deg) saturate(1.35) contrast(1.05)'
+            : 'sepia(0.52) hue-rotate(28deg) saturate(1.55) contrast(1.06) brightness(1.02)';
+          g.drawImage(this.img, 0, 0, nw, nh);
+          g.filter = 'none';
+          g.fillStyle = isNight ? 'rgba(22, 42, 54, 0.28)' : 'rgba(238, 224, 182, 0.26)';
+          g.fillRect(0, 0, nw, nh);
+          if (paper) {
+            const pat = g.createPattern(paper, 'repeat');
+            if (pat) {
+              g.save();
+              g.globalCompositeOperation = 'multiply';
+              g.globalAlpha = isNight ? 0.35 : 0.55;
+              g.fillStyle = pat;
+              g.fillRect(0, 0, nw, nh);
+              g.restore();
+            }
+          }
+          const vig = g.createRadialGradient(nw / 2, nh / 2, nw * 0.26, nw / 2, nh / 2, nw * 0.54);
+          vig.addColorStop(0, 'rgba(0,0,0,0)');
+          vig.addColorStop(1, isNight ? 'rgba(16, 26, 42, 0.42)' : 'rgba(168, 138, 88, 0.32)');
+          g.fillStyle = vig;
+          g.fillRect(0, 0, nw, nh);
+          if (isNight) this.nightStorybookCanvas = c;
+          else this.storybookCanvas = c;
           return c;
         }
       };
@@ -1248,27 +1286,43 @@ class TrekkingMap {
     return this.gpsSnap;
   }
 
+  ensureBounds() {
+    if (!this.bounds) {
+      const villageMode = this.isVillageMode();
+      this.bounds = this.extent(
+        villageMode
+          ? (this.route.length ? this.route : this.rawRoute)
+          : (this.lines.length ? this.lines.flat() : this.route)
+      );
+    }
+    return this.bounds;
+  }
+
   computeParkTileSpec() {
     const def = this.mountain?.parkTile || {
       lon: this.mountain?.center?.[0] || 0,
       lat: this.mountain?.center?.[1] || 0,
       zoom: 13
     };
-    if (!this.bounds) return def;
-    const [xmin, xmax, ymin, ymax] = this.bounds;
-    const cLon = (xmin + xmax) / 2;
-    const cLat = (ymin + ymax) / 2;
-    const span = Math.max(xmax - xmin, ymax - ymin);
-    // Keep default cached tile when the focused route is already inside it
-    if (Math.abs(cLon - def.lon) < 0.035 && Math.abs(cLat - def.lat) < 0.030 && span < 0.075) {
-      return def;
-    }
-    const zoom = span > 0.14 ? 11 : 12;
-    return {
-      lon: Math.round(cLon / 0.06) * 0.06,
-      lat: Math.round(cLat / 0.06) * 0.06,
-      zoom
+    const bounds = this.ensureBounds();
+    if (!bounds) return def;
+    const [xmin, ymin, xmax, ymax] = bounds;
+    const fitsTile = (tLon, tLat, z) => {
+      const cx = mercX(tLon, z), cy = mercY(tLat, z);
+      return Math.abs(mercX(xmin, z) - cx) < 285 &&
+             Math.abs(mercX(xmax, z) - cx) < 285 &&
+             Math.abs(mercY(ymin, z) - cy) < 285 &&
+             Math.abs(mercY(ymax, z) - cy) < 285;
     };
+    if (fitsTile(def.lon, def.lat, def.zoom)) return def;
+    const cLon = Math.round(((xmin + xmax) / 2) / 0.05) * 0.05;
+    const cLat = Math.round(((ymin + ymax) / 2) / 0.05) * 0.05;
+    for (const z of [13, 12, 11]) {
+      if (fitsTile(cLon, cLat, z)) {
+        return { lon: Number(cLon.toFixed(4)), lat: Number(cLat.toFixed(4)), zoom: z };
+      }
+    }
+    return { lon: Number(cLon.toFixed(4)), lat: Number(cLat.toFixed(4)), zoom: 11 };
   }
 
   setParkBaseMode(mode) {
@@ -2573,6 +2627,48 @@ class TrekkingMap {
     ctx.restore();
   }
 
+  drawStorybookParkTrees(ctx, project3D, xmin, ymin, xmax, ymax, isNight) {
+    if (!Number.isFinite(xmin) || !Number.isFinite(ymin)) return;
+    ctx.save();
+    const dx = Math.max(0.008, xmax - xmin);
+    const dy = Math.max(0.008, ymax - ymin);
+    for (let i = 0; i < 36; i++) {
+      // Deterministic Halton-like scatter across current mountain bounds
+      const u = ((i * 0.6180339887) % 1);
+      const v = ((i * 0.3819660113 + 0.17) % 1);
+      const lon = xmin - dx * 0.06 + u * dx * 1.12;
+      const lat = ymin - dy * 0.06 + v * dy * 1.12;
+      const [sx, sy, persp] = project3D([lon, lat], 0);
+      const s = Math.max(0.65, Math.min(1.25, (persp || 1) * (0.82 + (i % 5) * 0.08)));
+      // Soft watercolor hill wash behind every 4th cluster
+      if (i % 4 === 0) {
+        ctx.fillStyle = isNight ? 'rgba(52, 88, 78, 0.22)' : 'rgba(136, 178, 118, 0.24)';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 2 * s, 26 * s, 11 * s, (i % 3 - 1) * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Miniature storybook pine tree (trunk + 2 layered crowns)
+      ctx.fillStyle = isNight ? 'rgba(62, 46, 34, 0.80)' : 'rgba(108, 74, 44, 0.82)';
+      ctx.fillRect(sx - 1.1 * s, sy - 2 * s, 2.2 * s, 4.5 * s);
+      ctx.fillStyle = isNight
+        ? (i % 2 ? 'rgba(56, 108, 86, 0.86)' : 'rgba(44, 92, 76, 0.86)')
+        : (i % 2 ? 'rgba(72, 126, 78, 0.86)' : 'rgba(92, 144, 84, 0.84)');
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - 11.5 * s);
+      ctx.lineTo(sx - 5.2 * s, sy - 3.5 * s);
+      ctx.lineTo(sx + 5.2 * s, sy - 3.5 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - 15.2 * s);
+      ctx.lineTo(sx - 3.9 * s, sy - 7.8 * s);
+      ctx.lineTo(sx + 3.9 * s, sy - 7.8 * s);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   // Storybook Mountain Horizon Sky & Misty Distant Ridges for 3D Tilted Diorama!
   drawStorybookHorizon(ctx, w, h, tiltRatio, scene, isNight) {
     if (tiltRatio <= 0.03) return;
@@ -2721,9 +2817,8 @@ class TrekkingMap {
       ];
       const metersPerBasePx = (156543.03392 * Math.cos(lat * Math.PI / 180)) / Math.pow(2, baseZ);
       pixelsPerMeter = mapScale2D / metersPerBasePx;
-      if (this.parkBaseMode === 'terrain' || this.parkBaseMode === 'hybrid') {
-        parkTile = STORYBOOK_ASSETS.getParkTile(pSpec.lat, pSpec.lon, baseZ, this.parkBaseMode);
-      }
+      const fetchMode = this.parkBaseMode === 'hybrid' ? 'hybrid' : 'terrain';
+      parkTile = STORYBOOK_ASSETS.getParkTile(pSpec.lat, pSpec.lon, baseZ, fetchMode);
     }
 
     // Exact 3D Diorama Projector: returns [sx, sy, persp]
@@ -2853,8 +2948,13 @@ class TrekkingMap {
         const drawH = parkTile.h * mapScale2D;
         const uxCenter = panX + (tWx - centerWx) * mapScale2D;
         const uyCenter = panY + (tWy - centerWy) * mapScale2D;
-        const groundImg = isNight ? parkTile.getNightCanvas() : parkTile.img;
+        const groundImg = this.parkBaseMode === 'storybook'
+          ? parkTile.getStorybookCanvas(STORYBOOK_ASSETS.paperTile, isNight)
+          : (isNight ? parkTile.getNightCanvas() : parkTile.img);
         this.drawWarped3DGround(ctx, groundImg, w, h, uxCenter, uyCenter, drawW, drawH, tilt, fov, cyOrigin, isNight);
+        if (this.parkBaseMode === 'storybook') {
+          this.drawStorybookParkTrees(ctx, project3D, xmin, ymin, xmax, ymax, isNight);
+        }
       } else {
         const ringCenter = this.bounds ? [(xmin + xmax) / 2, (ymin + ymax) / 2] : this.mountain.center;
         const [cx, cy] = project3D(ringCenter, 0);
@@ -2875,6 +2975,9 @@ class TrekkingMap {
         }
         this.paperPat ||= ctx.createPattern(STORYBOOK_ASSETS.paperTile, 'repeat');
         if (this.paperPat) { ctx.fillStyle = this.paperPat; ctx.fillRect(0, 0, w, h); }
+        if (this.parkBaseMode === 'storybook') {
+          this.drawStorybookParkTrees(ctx, project3D, xmin, ymin, xmax, ymax, isNight);
+        }
       }
 
       const cov = this.ensureTrailCoverage();
@@ -3176,9 +3279,8 @@ class TrekkingMap {
       tileReadyKey = t && t.fairy ? (t.lon + ',' + t.lat + ',' + t.zoom + ',' + (t.hasPaperWash ? 1 : 0)) : 'pending';
     } else {
       const pSpec = this.computeParkTileSpec();
-      const pt = (this.parkBaseMode === 'terrain' || this.parkBaseMode === 'hybrid')
-        ? STORYBOOK_ASSETS.getParkTile(pSpec.lat, pSpec.lon, pSpec.zoom, this.parkBaseMode)
-        : null;
+      const fetchMode = this.parkBaseMode === 'hybrid' ? 'hybrid' : 'terrain';
+      const pt = STORYBOOK_ASSETS.getParkTile(pSpec.lat, pSpec.lon, pSpec.zoom, fetchMode);
       tileReadyKey = [
         'mtn', this.lines.length, this.parkBaseMode,
         pSpec.lat, pSpec.lon, pSpec.zoom,
