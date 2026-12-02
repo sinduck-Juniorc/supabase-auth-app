@@ -1,0 +1,624 @@
+{
+  "places": {
+    "baengmudong": {
+      "name": "백무동 들머리",
+      "shortName": "백무동",
+      "type": "visitorCenter"
+    },
+    "jangteomok": {
+      "name": "장터목대피소",
+      "shortName": "장터목",
+      "type": "shelter"
+    },
+    "jungsanri": {
+      "name": "중산리 들머리",
+      "shortName": "중산리",
+      "type": "visitorCenter"
+    },
+    "jungsanriArea": {
+      "name": "중산리 방면 지도 시작점",
+      "shortName": "중산리 방면",
+      "type": "trailEnd"
+    },
+    "cheonwangbong": {
+      "name": "천왕봉",
+      "type": "summit",
+      "elevationMeters": 1915
+    },
+    "rotari": {
+      "name": "로타리대피소",
+      "shortName": "로타리",
+      "type": "shelter"
+    },
+    "kalbawi": {
+      "name": "칼바위 갈림길",
+      "shortName": "칼바위",
+      "type": "trailEnd"
+    },
+    "seseok": {
+      "name": "세석평전",
+      "type": "ridge"
+    },
+    "seseokShelter": {
+      "name": "세석대피소",
+      "shortName": "세석",
+      "type": "shelter"
+    },
+    "georim": {
+      "name": "거림",
+      "type": "visitorCenter"
+    },
+    "height1400": {
+      "name": "거림 1400고지",
+      "shortName": "1400고지",
+      "type": "trailEnd"
+    },
+    "yupyeong": {
+      "name": "유평",
+      "type": "visitorCenter"
+    },
+    "chibatmok": {
+      "name": "치밭목대피소",
+      "shortName": "치밭목",
+      "type": "shelter"
+    },
+    "uisin": {
+      "name": "의신마을",
+      "type": "trailEnd"
+    },
+    "nogodanPass": {
+      "name": "노고단고개",
+      "type": "pass"
+    },
+    "nogodan": {
+      "name": "노고단",
+      "type": "summit",
+      "elevationMeters": 1507
+    },
+    "seongsamjae": {
+      "name": "성삼재",
+      "type": "pass"
+    },
+    "banyabong": {
+      "name": "반야봉",
+      "type": "summit",
+      "elevationMeters": 1732
+    },
+    "noromok": {
+      "name": "노루목",
+      "type": "pass"
+    }
+  },
+  "existing": {
+    "baengmudong-cheonwangbong": {
+      "officialName": "백무동코스 상행 구간",
+      "reference": "https://archive.knps.or.kr/archive/s/site/item/4055"
+    },
+    "jungsanri-cheonwangbong": {
+      "stops": [
+        {
+          "place": "jungsanriArea",
+          "pointIndex": 0
+        },
+        {
+          "place": "cheonwangbong",
+          "pointIndex": 211
+        }
+      ]
+    },
+    "baengmudong-return": {
+      "officialName": "백무동코스",
+      "reference": "https://archive.knps.or.kr/archive/s/site/item/4055",
+      "stops": [
+        {
+          "place": "baengmudong",
+          "pointIndex": 0
+        },
+        {
+          "place": "jangteomok",
+          "pointIndex": 302
+        },
+        {
+          "place": "cheonwangbong",
+          "pointIndex": 400
+        },
+        {
+          "place": "jangteomok",
+          "pointIndex": 498
+        },
+        {
+          "place": "baengmudong",
+          "pointIndex": 800
+        }
+      ]
+    }
+  },
+  "previews": [
+    {
+      "id": "knps-baengmu-jangteomok",
+      "name": "백무동~장터목",
+      "destination": "jangteomok",
+      "stops": [
+        {
+          "place": "baengmudong",
+          "pointIndex": 0
+        },
+        {
+          "place": "jangteomok",
+          "pointIndex": "last"
+        }
+      ],
+      "sourceText": "국립공원공단 선형시설 좌표 · 2018년 자료",
+      "legs": [
+        {
+          "feature": "01UMC1200305"
+        }
+      ],
+      "reference": "https://www.data.go.kr/data/15136193/fileData.do",
+      "officialName": "백무동~장터목"
+    },
+    {
+      "id": "knps-kalbawi-jangteomok",
+      "name": "칼바위~장터목",
+      "destination": "jangteomok",
+      "stops": [
+        {
+          "place": "kalbawi",
+          "pointIndex": 0
+        },
+        {
+          "place": "jangteomok",
+          "pointIndex": "last"
+        }
+      ],
+      "sourceText": "국립공원공단 선형시설 좌표 · 2018년 자료",
+      "legs": [
+        {
+          "feature": "01UMC1200275"
+        }
+      ],
+      "reference": "https://www.data.go.kr/data/15136193/fileData.do",
+      "officialName": "칼바위~장터목"
+    },
+    {
+      "id": "knps-baengmu-seseok",
+      "name": "백무동~세석평전",
+      "destination": "seseok",
+      "stops": [
+        {
+          "place": "baengmudong",
+          "pointIndex": 0
+        },
+        {
+          "place": "seseok",
+          "pointIndex": "last"
+        }
+      ],
+      "sourceText": "국립공원공단 선형시설 좌표 · 2018년 자료",
+      "legs": [
+        {
+          "feature": "01UMC1200311"
+        }
+      ],
+      "reference": "https://www.data.go.kr/data/15136193/fileData.do",
+      "officialName": "백무동~세석평전"
+    },
+    {
+      "id": "knps-uisin-seseok",
+      "name": "의신마을~세석평전",
+      "destination": "seseok",
+      "stops": [
+        {
+          "place": "uisin",
+          "pointIndex": 0
+        },
+        {
+          "place": "seseok",
+          "pointIndex": "last"
+        }
+      ],
+      "sourceText": "국립공원공단 선형시설 좌표 · 2018년 자료",
+      "legs": [
+        {
+          "feature": "01UMC1200263"
+        }
+      ],
+      "reference": "https://www.data.go.kr/data/15136193/fileData.do",
+      "officialName": "의신마을~세석평전"
+    },
+    {
+      "id": "knps-georim-1400",
+      "name": "거림~1400고지",
+      "destination": "height1400",
+      "stops": [
+        {
+          "place": "georim",
+          "pointIndex": 0
+        },
+        {
+          "place": "height1400",
+          "pointIndex": "last"
+        }
+      ],
+      "sourceText": "국립공원공단 선형시설 좌표 · 2018년 자료",
+      "legs": [
+        {
+          "feature": "01UMC1200269"
+        }
+      ],
+      "reference": "https://www.data.go.kr/data/15136193/fileData.do",
+      "officialName": "거림~1400고지"
+    },
+    {
+      "id": "knps-nogodan",
+      "name": "성삼재~노고단정상",
+      "destination": "nogodan",
+      "stops": [
+        {
+          "place": "seongsamjae",
+          "pointIndex": 0
+        },
+        {
+          "place": "nogodanPass",
+          "pointIndex": 1072
+        },
+        {
+          "place": "nogodan",
+          "pointIndex": "last"
+        }
+      ],
+      "sourceText": "국립공원공단 선형시설 좌표 · 2018년 자료",
+      "legs": [
+        {
+          "feature": "01UMC1200338"
+        }
+      ],
+      "officialName": "성삼재~노고단정상",
+      "reference": "https://www.data.go.kr/data/15136193/fileData.do"
+    },
+    {
+      "id": "knps-jungsanri-ascent",
+      "name": "중산리코스(칼바위) 상행 구간",
+      "destination": "cheonwangbong",
+      "stops": [
+        {
+          "place": "jungsanri",
+          "pointIndex": 0
+        },
+        {
+          "place": "kalbawi",
+          "pointIndex": 123
+        },
+        {
+          "place": "rotari",
+          "pointIndex": 382
+        },
+        {
+          "place": "cheonwangbong",
+          "pointIndex": "last"
+        }
+      ],
+      "sourceText": "국립공원공단 선형시설 좌표 · 2018년 자료",
+      "legs": [
+        {
+          "feature": "01UMC1200281"
+        }
+      ],
+      "officialName": "중산리코스(칼바위) 상행 구간",
+      "reference": "https://archive.knps.or.kr/archive/s/site/item/4053"
+    },
+    {
+      "id": "knps-jungsanri-return",
+      "name": "중산리코스(칼바위)",
+      "destination": "cheonwangbong",
+      "stops": [
+        {
+          "place": "jungsanri",
+          "pointIndex": 0
+        },
+        {
+          "place": "kalbawi",
+          "pointIndex": 123
+        },
+        {
+          "place": "rotari",
+          "pointIndex": 382
+        },
+        {
+          "place": "cheonwangbong",
+          "pointIndex": 724
+        },
+        {
+          "place": "rotari",
+          "pointIndex": 1066
+        },
+        {
+          "place": "kalbawi",
+          "pointIndex": 1325
+        },
+        {
+          "place": "jungsanri",
+          "pointIndex": "last"
+        }
+      ],
+      "sourceText": "국립공원공단 선형시설 좌표 · 2018년 자료",
+      "legs": [
+        {
+          "feature": "01UMC1200281"
+        },
+        {
+          "feature": "01UMC1200281",
+          "first": 724,
+          "last": 0
+        }
+      ],
+      "kind": "outAndBack",
+      "officialDestination": "jungsanri",
+      "officialName": "중산리코스(칼바위)",
+      "reference": "https://archive.knps.or.kr/archive/s/site/item/4053"
+    },
+    {
+      "id": "knps-yupyeong-ascent",
+      "name": "유평~천왕봉",
+      "destination": "cheonwangbong",
+      "stops": [
+        {
+          "place": "yupyeong",
+          "pointIndex": 0
+        },
+        {
+          "place": "chibatmok",
+          "pointIndex": 633
+        },
+        {
+          "place": "cheonwangbong",
+          "pointIndex": "last"
+        }
+      ],
+      "sourceText": "국립공원공단 선형시설 좌표 · 2018년 자료",
+      "legs": [
+        {
+          "feature": "01UMC1200231"
+        }
+      ],
+      "officialName": "유평~천왕봉",
+      "reference": "https://www.data.go.kr/data/15136193/fileData.do"
+    },
+    {
+      "id": "knps-main-ridge",
+      "name": "노고단고개~천왕봉",
+      "destination": "cheonwangbong",
+      "stops": [
+        {
+          "place": "nogodanPass",
+          "pointIndex": 0
+        },
+        {
+          "place": "seseok",
+          "pointIndex": 3671
+        },
+        {
+          "place": "jangteomok",
+          "pointIndex": 4033
+        },
+        {
+          "place": "cheonwangbong",
+          "pointIndex": "last"
+        }
+      ],
+      "sourceText": "국립공원공단 선형시설 좌표 · 2018년 자료",
+      "legs": [
+        {
+          "feature": "01UMC1200245"
+        }
+      ],
+      "kind": "through",
+      "officialName": "노고단고개~천왕봉",
+      "reference": "https://www.data.go.kr/data/15136193/fileData.do"
+    },
+    {
+      "id": "knps-baengmu-ridge",
+      "name": "백무동 → 세석평전 → 장터목 → 천왕봉",
+      "destination": "cheonwangbong",
+      "stops": [
+        {
+          "place": "baengmudong",
+          "pointIndex": 0
+        },
+        {
+          "place": "seseok",
+          "pointIndex": 305
+        },
+        {
+          "place": "jangteomok",
+          "pointIndex": 667
+        },
+        {
+          "place": "cheonwangbong",
+          "pointIndex": "last"
+        }
+      ],
+      "sourceText": "국립공원공단 선형시설 좌표 · 2018년 자료",
+      "legs": [
+        {
+          "feature": "01UMC1200311"
+        },
+        {
+          "feature": "01UMC1200245",
+          "first": 3671,
+          "last": 4190
+        }
+      ],
+      "kind": "through",
+      "reference": "https://www.data.go.kr/data/15136193/fileData.do"
+    },
+    {
+      "id": "knps-uisin-ridge",
+      "name": "의신마을 → 세석평전 → 장터목 → 천왕봉",
+      "destination": "cheonwangbong",
+      "stops": [
+        {
+          "place": "uisin",
+          "pointIndex": 0
+        },
+        {
+          "place": "seseok",
+          "pointIndex": 708
+        },
+        {
+          "place": "jangteomok",
+          "pointIndex": 1079
+        },
+        {
+          "place": "cheonwangbong",
+          "pointIndex": "last"
+        }
+      ],
+      "sourceText": "국립공원공단 선형시설 좌표 · 2018년 자료",
+      "legs": [
+        {
+          "feature": "01UMC1200263"
+        },
+        {
+          "feature": "01UMC1200245",
+          "first": 3662,
+          "last": 4190
+        }
+      ],
+      "kind": "through",
+      "reference": "https://www.data.go.kr/data/15136193/fileData.do"
+    },
+    {
+      "id": "guide-baengmu-jungsanri",
+      "name": "백무동~중산리코스",
+      "destination": "jungsanri",
+      "stops": [
+        {
+          "place": "baengmudong",
+          "pointIndex": 0
+        },
+        {
+          "place": "jangteomok"
+        },
+        {
+          "place": "cheonwangbong"
+        },
+        {
+          "place": "rotari"
+        },
+        {
+          "place": "jungsanri"
+        }
+      ],
+      "status": "pending",
+      "kind": "through",
+      "officialName": "백무동~중산리코스",
+      "reference": "https://archive.knps.or.kr/archive/s/site/item/4054"
+    },
+    {
+      "id": "guide-georim-jungsanri",
+      "name": "거림코스",
+      "destination": "jungsanri",
+      "stops": [
+        {
+          "place": "georim",
+          "pointIndex": 0
+        },
+        {
+          "place": "seseokShelter"
+        },
+        {
+          "place": "jangteomok"
+        },
+        {
+          "place": "cheonwangbong"
+        },
+        {
+          "place": "rotari"
+        },
+        {
+          "place": "jungsanri"
+        }
+      ],
+      "status": "pending",
+      "kind": "through",
+      "officialName": "거림코스",
+      "reference": "https://archive.knps.or.kr/archive/s/site/item/4056"
+    },
+    {
+      "id": "guide-jungsanri-loop",
+      "name": "중산리코스(장터목)",
+      "destination": "cheonwangbong",
+      "stops": [
+        {
+          "place": "jungsanri",
+          "pointIndex": 0
+        },
+        {
+          "place": "jangteomok"
+        },
+        {
+          "place": "cheonwangbong"
+        },
+        {
+          "place": "rotari"
+        },
+        {
+          "place": "jungsanri"
+        }
+      ],
+      "status": "pending",
+      "kind": "loop",
+      "officialName": "중산리코스(장터목)",
+      "officialDestination": "jungsanri",
+      "reference": "https://archive.knps.or.kr/archive/s/site/item/4052"
+    },
+    {
+      "id": "guide-yupyeong-jungsanri",
+      "name": "유평코스(대원사)",
+      "destination": "jungsanri",
+      "stops": [
+        {
+          "place": "yupyeong",
+          "pointIndex": 0
+        },
+        {
+          "place": "chibatmok"
+        },
+        {
+          "place": "cheonwangbong"
+        },
+        {
+          "place": "rotari"
+        },
+        {
+          "place": "jungsanri"
+        }
+      ],
+      "status": "pending",
+      "kind": "through",
+      "officialName": "유평코스(대원사)",
+      "reference": "https://archive.knps.or.kr/archive/s/site/item/4057"
+    },
+    {
+      "id": "guide-banyabong",
+      "name": "반야봉코스",
+      "destination": "banyabong",
+      "stops": [
+        {
+          "place": "nogodanPass",
+          "pointIndex": 0
+        },
+        {
+          "place": "noromok"
+        },
+        {
+          "place": "banyabong"
+        }
+      ],
+      "status": "pending",
+      "officialName": "반야봉코스",
+      "reference": "https://www.knps.or.kr/front/portal/visit/visitCourseGuide.do?parkId=120100&vcursId=120100V008"
+    }
+  ]
+}

@@ -25,6 +25,7 @@ import java.io.IOException;
 public final class TrackingService extends Service implements LocationListener {
     static final String START = "org.zetamesh.gnss.v3.START";
     static final String STOP = "org.zetamesh.gnss.v3.STOP";
+    static final String KICK_MEMBER = "org.zetamesh.gnss.v3.KICK_MEMBER";
     static final String BEGIN_GROUP = "org.zetamesh.gnss.v3.BEGIN_GROUP";
     static final String CHANGED = "org.zetamesh.gnss.v3.CHANGED";
     static final String EXTRA_OWNER = "session_owner";
@@ -65,6 +66,10 @@ public final class TrackingService extends Service implements LocationListener {
         if (caller == null || caller.isEmpty() || !caller.equals(CloudSyncManager.currentOwner(this))
                 || (!START.equals(action) && !ownedBy(caller))) {
             if (!hasSession()) stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        if (KICK_MEMBER.equals(action)) {
+            if (group != null) group.kick(intent.getStringExtra("memberId"));
             return START_NOT_STICKY;
         }
         if (STOP.equals(action)) {

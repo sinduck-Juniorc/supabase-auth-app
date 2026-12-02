@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.os.ParcelUuid;
 import android.os.SystemClock;
 import android.util.Log;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -97,6 +98,7 @@ final class GroupLink {
     private boolean running;
     private boolean closed;
     private boolean ready;
+    private boolean confirmed;
     private boolean ownGps;
     private long deadline;
     private long currentTurnDurationMs = TURN_MS;
@@ -105,6 +107,8 @@ final class GroupLink {
     private int turnBattery = -1;
     private int sequence;
     private int members = 1;
+    private int nextNumber = 2;
+    private int myNumber;
 
     GroupLink(BluetoothAdapter adapter, Hike hike, IntSupplier batteryReader,
               String mountain, String address, String pin, String requestedPolicy) throws IOException {
@@ -207,8 +211,9 @@ final class GroupLink {
     }
 
     private void restartBleBeaconIfOpen() {
-        if (!host || closed || running || peers.size() >= MAX_CLIENTS) return;
+        if (!host || closed || running) return;
         stopBleBeacon();
+        if (peers.size() >= MAX_CLIENTS) return;
         startBleBeacon(hostPsm);
     }
 
@@ -286,6 +291,14 @@ final class GroupLink {
 
     JSONObject state() {
         int myBatt = readLocalBattery();
+        JSONArray roster = new JSONArray();
+        int prepared = 0;
+        int started = 0;
+        for (Peer peer : peers) {
+            roster.put(packet("member", "id", peer.id, "number", peer.number, "name", peer.name));
+            if (peer.prepared) prepared++;
+            if (peer.started) started++;
+        }
         int shownMembers = host ? peers.size() + 1 : members;
         int shownTurnDevice = running ? (activeSlot + 1) : 0;
         return packet("group",
@@ -293,7 +306,8 @@ final class GroupLink {
                 "host", host,
                 "code", host ? code : "",
                 "roomTag", host ? roomTag : 0,
-                "ready", ready,
+                "roster", roster, "myNumber", myNumber, "capacity", MAX_CLIENTS + 1,
+                "ready", ready, "confirmed", confirmed, "prepared", prepared, "started", started,
                 "members", shownMembers,
                 "running", running,
                 "gps", ownGps,
@@ -305,7 +319,17 @@ final class GroupLink {
     }
 
     void start() {
-        if (!host || closed || running || peers.isEmpty()) return;
+        if (closed || running) return;
+        if (!host) {
+            if (ready && !confirmed && connection != null) {
+                confirmed = true;
+                connection.send(packet("prepared"));
+                hike.changed();
+            }
+            return;
+        }
+        if (peers.isEmpty()) return;
+        for (Peer peer : peers) if (!peer.prepared) return;
         stopBleBeacon();
         members = peers.size() + 1;
         running = true;
@@ -336,14 +360,6 @@ final class GroupLink {
 
     void stop() {
         if (closed) return;
-        if (!host && running && connection != null) {
-            ownGps = false;
-            loop.removeCallbacks(turnEnd);
-            hike.gps(false);
-            connection.send(packet("end"));
-            expectActivity(TURN_MS);
-            return;
-        }
         finish(running, "");
     }
 
@@ -457,8 +473,10 @@ final class GroupLink {
         if (waiting.remove(peer)) {
             if (!running && kind.equals("hello") && mountain.equals(msg.optString("mountain"))
                     && code.equals(msg.optString("code"))) {
+                peer.number = nextNumber++;
+                try { peer.name = peer.socket.getRemoteDevice().getName(); } catch (SecurityException ignored) { }
                 peers.add(peer);
-                peer.send(packet("accepted", "policy", policy));
+                peer.send(packet("accepted", "policy", policy, "number", peer.number));
                 broadcast(packet("members", "members", peers.size() + 1, "policy", policy));
                 restartBleBeaconIfOpen();
                 hike.changed();
@@ -468,8 +486,14 @@ final class GroupLink {
             return;
         }
         if (!peers.contains(peer)) return;
-        if (kind.equals("end")) {
-            finish(running, "");
+        if (kind.equals("prepared") && !running) {
+            peer.prepared = true;
+            hike.changed();
+        } else if (kind.equals("started") && running) {
+            peer.started = true;
+            hike.changed();
+        } else if (kind.equals("end")) {
+            disconnected(peer);
         } else if (kind.equals("battery")) {
             hike.changed();
         } else if (running && currentPeer() == peer && msg.optInt("turn", -1) == turnStep) {
@@ -484,7 +508,12 @@ final class GroupLink {
 
     private void receiveAsClient(JSONObject msg) {
         switch (msg.optString("kind")) {
+            case "kicked":
+                if (running) detachToSolo("방장이 동행에서 내보냈어요. 내 GPS로 기록을 이어갑니다.");
+                else finish(false, "방장이 동행에서 내보냈어요.");
+                break;
             case "accepted":
+                myNumber = msg.optInt("number");
                 ready = true;
                 policy = normalizePolicy(msg.optString("policy", policy));
                 hike.changed();
@@ -493,16 +522,20 @@ final class GroupLink {
                 finish(false, "동행 코드 또는 선택한 코스가 방장과 달라요.");
                 break;
             case "members":
-                if (!running) members = msg.optInt("members", 1);
+                members = msg.optInt("members", 1);
+                activeSlot = msg.optInt("slot", activeSlot);
                 policy = normalizePolicy(msg.optString("policy", policy));
                 hike.changed();
                 break;
             case "begin":
-                if (!ready || running) return;
+                if (!confirmed || running) return;
                 members = msg.optInt("members", 2);
                 policy = normalizePolicy(msg.optString("policy", policy));
                 running = true;
                 hike.begin();
+                if (closed) return;
+                hike.changed();
+                connection.send(packet("started"));
                 expectActivity(TURN_MS);
                 break;
             case "turn":
@@ -625,8 +658,8 @@ final class GroupLink {
         if (host) {
             Peer stuck = currentPeer();
             if (stuck != null) {
-                peers.remove(stuck);
-                stuck.close();
+                disconnected(stuck);
+                return;
             }
             if (!peers.isEmpty()) {
                 members = peers.size() + 1;
@@ -652,14 +685,32 @@ final class GroupLink {
             return;
         }
 
-        boolean wasCurrent = (currentPeer() == peer);
+        removeMember(peer);
+    }
+
+    void kick(String id) {
+        if (!host || closed) return;
+        for (Peer peer : peers) {
+            if (peer.id.equals(id)) {
+                peer.send(packet("kicked"), true);
+                removeMember(peer);
+                return;
+            }
+        }
+    }
+
+    private void removeMember(Peer peer) {
+        int removedSlot = peers.indexOf(peer) + 1;
+        if (removedSlot == 0) return;
+        boolean wasCurrent = activeSlot == removedSlot;
+        if (removedSlot <= activeSlot) activeSlot--;
         if (peers.remove(peer)) {
             members = peers.size() + 1;
             if (running) {
                 if (peers.isEmpty()) {
-                    detachToSolo("동행 참가자와 블루투스 거리가 멀어져 동행만 종료하고, 내 GPS로 경로 기록을 계속 이어갑니다.");
+                    detachToSolo("마지막 참가자의 연결이 종료되어, 내 GPS로 경로 기록을 계속 이어갑니다.");
                 } else {
-                    broadcast(packet("members", "members", members, "policy", policy));
+                    broadcast(packet("members", "members", members, "policy", policy, "slot", activeSlot));
                     if (wasCurrent) advance();
                     else {
                         if (activeSlot > peers.size()) activeSlot = 0;
@@ -667,6 +718,7 @@ final class GroupLink {
                     }
                 }
             } else {
+                restartBleBeaconIfOpen();
                 broadcast(packet("members", "members", members, "policy", policy));
                 hike.changed();
             }
@@ -730,7 +782,12 @@ final class GroupLink {
         final BluetoothSocket socket;
         final ExecutorService writes = Executors.newSingleThreadExecutor();
         volatile int batteryPct = -1;
+        final String id = UUID.randomUUID().toString();
+        int number;
+        String name = "";
         boolean closing;
+        boolean prepared;
+        boolean started;
 
         Peer(BluetoothSocket socket) { this.socket = socket; }
 

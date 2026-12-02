@@ -1,5 +1,7 @@
 package org.zetamesh.gnss.v3;
 
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.Manifest;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
@@ -90,6 +92,35 @@ public final class TrekkingActivity extends Activity {
             "feature:road.local|element:geometry.fill|color:0xffffff",
             "feature:road.local|element:geometry.stroke|color:0xe2d8c3"
     };
+    private static final int MAP_LOCATION = 41;
+    private boolean mapLocationWanted;
+    private boolean receiving;
+    private boolean mapListening;
+    private final LocationListener mapListener = fix -> {
+        if (!mapLocationWanted || !receiving) return;
+        try {
+            send(new JSONObject().put("kind", "mapFix").put("lat", fix.getLatitude()).put("lon", fix.getLongitude()));
+        } catch (JSONException error) { throw new IllegalStateException(error); }
+    };
+
+    private void refreshMapLocation(boolean ask) {
+        LocationManager manager = getSystemService(LocationManager.class);
+        if (mapListening) manager.removeUpdates(mapListener);
+        mapListening = false;
+        if (!mapLocationWanted || !receiving) return;
+        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION) && !granted(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            if (ask) requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, MAP_LOCATION);
+            return;
+        }
+        for (String provider : new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER}) {
+            if (provider.equals(LocationManager.GPS_PROVIDER) && !granted(Manifest.permission.ACCESS_FINE_LOCATION)) continue;
+            if (manager.isProviderEnabled(provider)) {
+                manager.requestLocationUpdates(provider, 2000, 2f, mapListener);
+                mapListening = true;
+            }
+        }
+    }
+
     private static final int LOCATION = 10;
     private static final int BLUETOOTH = 11;
     private static final int NOTIFICATION = 12;
@@ -103,7 +134,7 @@ public final class TrekkingActivity extends Activity {
     private WebMessagePort port;
     private JSONObject pending;
     private String pendingOwner;
-    private boolean receiving;
+
     private boolean scanningDevices;
     private boolean discoveryReceiverRegistered;
     private boolean emitScheduled;
@@ -354,6 +385,7 @@ public final class TrekkingActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(observer, filter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(observer, filter);
         receiving = true;
+        refreshMapLocation(false);
         snapshot();
         CloudSyncManager.syncIfStaleOnLaunch(this);
     }
@@ -362,6 +394,7 @@ public final class TrekkingActivity extends Activity {
         stopDeviceScan(false);
         if (receiving) unregisterReceiver(observer);
         receiving = false;
+        refreshMapLocation(false);
         super.onStop();
     }
 
@@ -426,6 +459,10 @@ public final class TrekkingActivity extends Activity {
         try {
             JSONObject request = new JSONObject(raw);
             switch (request.optString("kind")) {
+                case "mapLocation":
+                    mapLocationWanted = request.optBoolean("enabled");
+                    refreshMapLocation(true);
+                    break;
                 case "state": snapshot(); break;
                 case "history":
                     long before = request.optLong("before", Long.MAX_VALUE);
@@ -448,6 +485,7 @@ public final class TrekkingActivity extends Activity {
                     break;
                 case "launch": queueLaunch(request); break;
                 case "stop": serviceCommand(TrackingService.STOP); break;
+                case "kickMember": serviceCommand(TrackingService.KICK_MEMBER, request.optString("id")); break;
                 case "beginGroup": serviceCommand(TrackingService.BEGIN_GROUP); break;
                 case "devices":
                     if (hasBluetoothPermission()) startDeviceScan();
@@ -527,10 +565,12 @@ public final class TrekkingActivity extends Activity {
         }
     }
 
-    private void serviceCommand(String command) {
+    private void serviceCommand(String command) { serviceCommand(command, ""); }
+
+    private void serviceCommand(String command, String memberId) {
         String owner = CloudSyncManager.currentOwner(this);
         if (TrackingService.current != null && TrackingService.current.ownedBy(owner)) {
-            startService(new Intent(this, TrackingService.class).setAction(command)
+            startService(new Intent(this, TrackingService.class).setAction(command).putExtra("memberId", memberId)
                     .putExtra(TrackingService.EXTRA_OWNER, owner));
         } else {
             snapshot();
@@ -877,6 +917,7 @@ public final class TrekkingActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == MAP_LOCATION) { refreshMapLocation(false); return; }
         if (code == LOCATION && !granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
             pending = null;
             alert("경로 기록에는 정확한 위치 권한이 필요해요. 앱의 위치 권한을 확인해 주세요.");

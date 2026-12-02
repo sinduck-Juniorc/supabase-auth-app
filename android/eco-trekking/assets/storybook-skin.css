@@ -86,6 +86,9 @@ main[data-tab="3"] .cloud-banner,
 main[data-tab="2"] .app-actions button.storybook-group-action,
 main[data-tab]:not([data-tab="0"]) #panel > .panel-head > h1,
 main[data-tab]:not([data-tab="0"]) #panel > .mountain-picker,
+main[data-tab="1"] .trail-preview-tools .mountain-picker,
+main[data-tab="1"] #previewTrail,
+main[data-tab="1"] .trail-preview-details,
 main[data-tab="3"] .scene-picker,
 main[data-tab="0"] :is(.scene-picker, .stats, .relay, #forecast:not([hidden]), #reopen) {
   position: relative;
@@ -111,6 +114,8 @@ main[data-tab="0"] .stats div + div { border-color: #78532d80; }
 main[data-tab] header :is(#accountBtn, #logoutBtn, #exitAppBtn),
 main[data-tab] #backNav,
 main[data-tab="0"] #closeApp,
+main[data-tab="1"] #previewCourse,
+main[data-tab="1"] #previewTrail .trail-options button,
 main:is([data-tab="0"], [data-tab="3"]) .scene-picker select {
   background: #efcf9e;
   color: #382615;
@@ -118,6 +123,14 @@ main:is([data-tab="0"], [data-tab="3"]) .scene-picker select {
   text-shadow: none;
   box-shadow: inset 0 1px #fff0cb;
 }
+main[data-tab="1"] #previewTrail .trail-options button[aria-pressed="true"] {
+  background: #2f5a43;
+  color: #fff8e2;
+  border-color: #d9c48c;
+  text-shadow: none;
+}
+main[data-tab="1"] #previewTrail .trail-options small { color: inherit; opacity: .82; }
+main[data-tab="1"] .trail-preview-tools .mountain-picker { padding: 7px 10px; }
 main:is([data-tab="0"], [data-tab="3"]) .scene-picker option { color: #382615; background: #f5dfbc; }
 main[data-tab="0"] .home-place-picker select,
 main[data-tab]:not([data-tab="0"]) .mountain-picker select {
@@ -554,6 +567,8 @@ html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] .stats 
 html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] header :is(#accountBtn, #logoutBtn, #exitAppBtn),
 html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] #backNav,
 html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="0"] #closeApp,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="1"] #previewCourse,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="1"] #previewTrail .trail-options button,
 html:is([data-scene="morning"], [data-scene="night"]) main[data-tab] .mountain-picker select,
 html:is([data-scene="morning"], [data-scene="night"]) main:is([data-tab="0"], [data-tab="3"]) .scene-picker select {
   background: linear-gradient(145deg, var(--panel-inset-top, #182e4020), var(--home-wood-end));
@@ -575,7 +590,10 @@ html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="3"] .histor
 html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="3"] .cloud-banner,
 html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="2"] .storybook-group-action,
 html:is([data-scene="morning"], [data-scene="night"]) main[data-tab]:not([data-tab="0"]) #panel > .panel-head > h1,
-html:is([data-scene="morning"], [data-scene="night"]) main[data-tab]:not([data-tab="0"]) #panel > .mountain-picker {
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab]:not([data-tab="0"]) #panel > .mountain-picker,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="1"] .trail-preview-tools .mountain-picker,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="1"] #previewTrail,
+html:is([data-scene="morning"], [data-scene="night"]) main[data-tab="1"] .trail-preview-details {
   --home-wood-edge: var(--panel-edge-outline, #a9c7d285);
   --home-wood-shadow:
     inset 1px 1px 0 var(--panel-edge-glint, #ddf4fbd9),

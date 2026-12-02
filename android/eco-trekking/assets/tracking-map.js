@@ -1030,6 +1030,99 @@ function snapRouteToParkTrails(rawPts, trailLines) {
   return {snapped, meters: Math.round(meters)};
 }
 
+// Trace the visible portion of a route without joining disconnected sections.
+function traceRouteRange(ctx, projected, distances, startPx, endPx, yShift = 0) {
+  ctx.beginPath();
+  let tip = projected[0];
+  let started = false;
+  for (let i = 1; i < projected.length; i++) {
+    const [x1, y1, connected] = projected[i];
+    if (!connected) {
+      started = false;
+      continue;
+    }
+    const d0 = distances[i - 1], d1 = distances[i];
+    if (d1 <= startPx || d1 === d0) continue;
+    if (d0 >= endPx) break;
+    const [x0, y0] = projected[i - 1];
+    const from = (Math.max(d0, startPx) - d0) / (d1 - d0);
+    const to = (Math.min(d1, endPx) - d0) / (d1 - d0);
+    if (!started) {
+      ctx.moveTo(x0 + (x1 - x0) * from, y0 + (y1 - y0) * from + yShift);
+      started = true;
+    }
+    tip = [x0 + (x1 - x0) * to, y0 + (y1 - y0) * to];
+    ctx.lineTo(tip[0], tip[1] + yShift);
+  }
+  return tip;
+}
+
+const trailPlaceTypes = {
+  summit: '정상·봉우리', shelter: '대피소', visitorCenter: '탐방지원센터',
+  viewpoint: '전망대', temple: '사찰', valley: '계곡', waterfall: '폭포',
+  pass: '고개', ridge: '능선', gate: '문·성문', restArea: '쉼터', loopTrail: '둘레길', trailEnd: '탐방로 종점'
+};
+
+function loadTrailCatalog(data) {
+  const places = data.places || {};
+  const knownPlace = id => typeof id === 'string' && Object.hasOwn(places, id) && places[id]?.name;
+  const samePoint = (a, b) => a[0] === b[0] && a[1] === b[1];
+  return (data.previews || []).map(trail => {
+    const points = Array.isArray(trail.points) ? trail.points : [];
+    const end = points.length - 1;
+    const roundTrip = trail.kind === 'loop' || trail.kind === 'outAndBack';
+    const valid = end > 0 && points.every(point => Array.isArray(point) &&
+      Number.isFinite(point[0]) && Math.abs(point[0]) <= 180 &&
+      Number.isFinite(point[1]) && Math.abs(point[1]) <= 90) &&
+      points.some(point => !samePoint(point, points[0])) &&
+      (!roundTrip || samePoint(points[0], points[end]));
+    const status = trail.status === 'pending' ? 'pending' : valid && trail.status !== 'missing' ? 'ready' : 'missing';
+    const stops = (trail.stops || []).filter(stop => knownPlace(stop.place)).map(stop => ({
+      id: stop.place,
+      ...places[stop.place],
+      pointIndex: stop.pointIndex,
+      arrivalMinutes: stop.arrivalMinutes,
+      arrivalMeters: stop.arrivalMeters
+    })).filter(stop => status !== 'ready' ||
+      (Number.isInteger(stop.pointIndex) && stop.pointIndex >= 0 && stop.pointIndex <= end));
+    const namedEndpoint = id => {
+      if (!knownPlace(id)) return null;
+      return stops.find(stop => stop.id === id && stop.pointIndex !== 0) ||
+        {id, ...places[id], pointIndex: end};
+    };
+    const destination = namedEndpoint(trail.destination) || namedEndpoint(trail.officialDestination) ||
+      stops.find(stop => stop.pointIndex === end && end > 0);
+    const destinations = new Map();
+    for (const stop of stops) {
+      if (stop.pointIndex !== 0 && !destinations.has(stop.id)) destinations.set(stop.id, stop);
+    }
+    if (destination && !destinations.has(destination.id)) destinations.set(destination.id, destination);
+    return {...trail, points, status, stops, destination, destinations};
+  });
+}
+
+function trailPreviewStops(trail, selectedPlace) {
+  const destination = trail.destinations.get(selectedPlace) || trail.destination;
+  const end = trail.points.length - 1;
+  const roundTrip = trail.kind === 'loop' || trail.kind === 'outAndBack';
+  let stops = [...trail.stops];
+  if (trail.status === 'ready') {
+    if (destination && !stops.includes(destination)) stops.push(destination);
+    if (!stops.some(stop => stop.pointIndex === 0)) stops.unshift({pointIndex:0});
+    if (!stops.some(stop => stop.pointIndex === end)) {
+      const start = roundTrip ? stops.find(stop => stop.pointIndex === 0) : {};
+      stops.push({...start, pointIndex:end, arrivalMinutes:undefined});
+    }
+    stops.sort((a, b) => a.pointIndex - b.pointIndex);
+  }
+  return stops.map((stop, index) => {
+    const isDestination = destination ? stop.id === destination.id && (index > 0 || !roundTrip) :
+      index === stops.length - 1;
+    return {...stop, isDestination, role: index === 0 ? '출발' : index === stops.length - 1 ?
+      (roundTrip ? '복귀' : isDestination ? '목적지' : '종점') : isDestination ? '목적지' : '경유'};
+  });
+}
+
 class TrekkingMap {
   constructor(canvas, caption, badge, onCorrectionInfo) {
     this.canvas = canvas;
@@ -1043,6 +1136,7 @@ class TrekkingMap {
     this.rawMeters = 0;
     this.snappedMeters = 0;
     this.lines = [];
+    this.trailPreviews = [];
     this.trailSource = '';
     this.parkBaseMode = 'terrain';
     this.showAllTrails = true;
@@ -1060,6 +1154,8 @@ class TrekkingMap {
     this.zoom = 1;
     this.offset = [0, 0];
     this.routeProgress = 1;
+    this.coursePreview = null;
+    this.coursePreviewFrame = 0;
     this.introRaf = 0;
     this.ambientRaf = 0;
     this.introState = null;
@@ -1299,7 +1395,7 @@ class TrekkingMap {
       }
       return {lat, lon, zoom: chosenZ};
     }
-    const [lon, lat] = this.mountain?.center || mountains[0].center;
+    const [lon, lat] = this.locationCenter || this.mountain?.center || mountains[0].center;
     return {lat, lon, zoom: 16};
   }
 
@@ -1365,8 +1461,16 @@ class TrekkingMap {
 
   async select(mountain) {
     if (this.mountain === mountain) return;
+    this.clearCoursePreview();
+    const live = Boolean(this.allowLocation && mountain.kind === 'village');
+    if (live !== Boolean(this.liveVillage)) {
+      this.liveVillage = live;
+      this.myLocation = this.locationCenter = null;
+      if (bridge) send('mapLocation', {enabled: live});
+    }
     this.mountain = mountain;
     this.lines = [];
+    this.trailPreviews = [];
     this.bounds = null;
     this.snappedCache = null;
     this.staticViewKey = '';
@@ -1387,7 +1491,11 @@ class TrekkingMap {
         data = await response.json();
       }
       if (this.mountain !== mountain || !this.canvas.isConnected) return;
-      this.lines = data.lines;
+      this.trailPreviews = loadTrailCatalog(data);
+      const previewLines = this.trailPreviews
+        .filter(trail => trail.status === 'ready' && trail.points.length > 1)
+        .map(trail => trail.points);
+      this.lines = [...(data.lines || []), ...previewLines];
       this.trailSource = data.source || '국립공원 탐방로';
       this.snappedCache = null;
       this.coverageCacheKey = '';
@@ -1404,6 +1512,8 @@ class TrekkingMap {
   }
 
   dispose() {
+    this.clearCoursePreview();
+    if (this.liveVillage && bridge) send('mapLocation', {enabled:false});
     this.stopIntro(false);
     if (this.badgeTimer) clearTimeout(this.badgeTimer);
     if (this.tiltRaf) cancelAnimationFrame(this.tiltRaf);
@@ -1478,6 +1588,96 @@ class TrekkingMap {
     this.staticViewKey = '';
     this.draw();
     return wasModified;
+  }
+
+  clearCoursePreview() {
+    cancelAnimationFrame(this.coursePreviewFrame);
+    this.coursePreviewFrame = 0;
+    this.coursePreview = null;
+  }
+
+  playCoursePreview(trail, selectedPlace) {
+    if (trail?.status !== 'ready') return;
+    this.clearCoursePreview();
+    this.fit();
+    this.bounds = this.extent(trail.points);
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const preview = this.coursePreview = {trail, stops: trailPreviewStops(trail, selectedPlace), progress: reduce ? 1 : 0};
+    const start = performance.now();
+    const animate = now => {
+      preview.progress = Math.min(1, (now - start) / 4000);
+      this.draw(now);
+      this.coursePreviewFrame = preview.progress < 1 ? requestAnimationFrame(animate) : 0;
+    };
+    this.draw();
+    if (!reduce) this.coursePreviewFrame = requestAnimationFrame(animate);
+  }
+
+  drawCoursePreview(ctx, project) {
+    const preview = this.coursePreview;
+    if (!preview || preview.progress <= 0) return;
+    if (preview.project !== project) {
+      const projected = [], distances = [];
+      let total = 0;
+      for (const point of preview.trail.points) {
+        const [x, y] = project(point, 0);
+        const previous = projected.at(-1);
+        if (previous) total += Math.hypot(x - previous[0], y - previous[1]);
+        projected.push([x, y, Boolean(previous)]);
+        distances.push(total);
+      }
+      Object.assign(preview, {project, projected, distances, total});
+    }
+
+    ctx.save();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    const tip = traceRouteRange(ctx, preview.projected, preview.distances, 0, preview.total * preview.progress);
+    ctx.strokeStyle = '#fff7ef';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.strokeStyle = '#f31835';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+    if (tip && preview.progress < 1) {
+      ctx.beginPath();
+      ctx.arc(tip[0], tip[1], 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#f31835';
+      ctx.fill();
+      ctx.strokeStyle = '#fff7ef';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    this.drawCourseStops(ctx, preview);
+    ctx.restore();
+  }
+
+  drawCourseStops(ctx, preview) {
+    ctx.font = '700 11px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const markers = new Map();
+    for (const [index, stop] of preview.stops.entries()) {
+      const [x, y] = preview.projected[stop.pointIndex];
+      const key = x + ',' + y;
+      if (!markers.has(key)) markers.set(key, {x, y, numbers: [], color: '#364861'});
+      const marker = markers.get(key);
+      marker.numbers.push(index + 1);
+      if (stop.isDestination) marker.color = '#ac1530';
+      else if (index === 0) marker.color = '#18614c';
+    }
+    for (const {x, y, numbers, color} of markers.values()) {
+      const label = numbers.join('·');
+      const width = Math.max(18, ctx.measureText(label).width + 10);
+      ctx.beginPath();
+      ctx.roundRect(x - width / 2, y - 9, width, 18, 9);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#fff7ef';
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(label, x, y + 0.5);
+    }
   }
 
   playIntro(force = false) {
@@ -1566,7 +1766,7 @@ class TrekkingMap {
   }
 
   extent(points) {
-    const [lon, lat] = this.mountain ? this.mountain.center : mountains[0].center;
+    const [lon, lat] = this.locationCenter || this.mountain?.center || mountains[0].center;
     if (!points.length) {
       const pad = this.mountain?.kind === 'village' ? 0.0045 : 0.024;
       return [lon - pad, lat - pad * 0.75, lon + pad, lat + pad * 0.75];
@@ -2746,27 +2946,8 @@ class TrekkingMap {
 
       ctx.lineJoin = ctx.lineCap = 'round';
       const traceRange = (startPx, endPx, yShift = 0) => {
-        ctx.beginPath();
-        let started = false;
-        for (let i = 1; i < projected.length; i++) {
-          const d0 = segs[i - 1], d1 = segs[i];
-          if (!projected[i][2] || d1 <= startPx) continue;
-          if (d0 >= endPx) break;
-          const a = Math.max(d0, startPx), b = Math.min(d1, endPx);
-          const span = d1 - d0;
-          const t0 = span > 0 ? (a - d0) / span : 0;
-          const t1 = span > 0 ? (b - d0) / span : 1;
-          const x0 = projected[i - 1][0] + (projected[i][0] - projected[i - 1][0]) * t0;
-          const y0 = projected[i - 1][1] + (projected[i][1] - projected[i - 1][1]) * t0 + yShift;
-          const x1 = projected[i - 1][0] + (projected[i][0] - projected[i - 1][0]) * t1;
-          const y1 = projected[i - 1][1] + (projected[i][1] - projected[i - 1][1]) * t1 + yShift;
-          if (!started || a === d0 && !projected[i][2]) {
-            ctx.moveTo(x0, y0);
-            started = true;
-          }
-          ctx.lineTo(x1, y1);
-          if (yShift === 0) tip = [x1, y1];
-        }
+        const end = traceRouteRange(ctx, projected, segs, startPx, endPx, yShift);
+        if (yShift === 0) tip = end;
       };
 
       // Subtle 3D ribbon bevel under-edge when tilted!
@@ -2920,8 +3101,30 @@ class TrekkingMap {
     ctx.restore();
 
     if (buildStaticCache) {
-      this.cachedOverlay = {projected, segs, totalPx, anchors, cottageWinsScreen};
+      this.cachedOverlay = {projected, segs, totalPx, anchors, cottageWinsScreen, project3D};
+    } else {
+      this.drawCoursePreview(ctx, project3D);
+      this.drawMyLocation(ctx, project3D);
     }
+  }
+
+  drawMyLocation(ctx, project) {
+    if (!this.liveVillage || !this.myLocation) return;
+    const [x, y] = project(this.myLocation, 0);
+    const glow = ctx.createRadialGradient(x, y, 2, x, y, 14);
+    glow.addColorStop(0, '#ff1536');
+    glow.addColorStop(1, 'rgba(255,0,40,0)');
+    ctx.save();
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 14, y - 14, 28, 28);
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#ff1230';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'white';
+    ctx.stroke();
+    ctx.restore();
   }
 
   drawNightCottageGlows(ctx, cottageWinsScreen, tSec) {
@@ -3012,6 +3215,8 @@ class TrekkingMap {
     if (ov.projected.length) {
       this.drawLivingCompanions(ctx, ov.projected, ov.segs, ov.totalPx, 1, tSec, scene);
     }
+    this.drawCoursePreview(ctx, ov.project3D);
+    this.drawMyLocation(ctx, ov.project3D);
   }
 
   computeFollowPan(w, h, prog, camScale, followWeight) {

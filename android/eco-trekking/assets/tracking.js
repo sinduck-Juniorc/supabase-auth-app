@@ -175,6 +175,22 @@ function lockActions() {
 }
 
 function finishHike(leaving = false) {
+  if (pending) return;
+  if (group && group.running && group.host) {
+    const dialog = document.createElement('dialog');
+    dialog.innerHTML = '<p>연결된 모든 단말기의 동행 기록을 마칠까요?</p><form method="dialog"><button value="cancel">계속 걷기</button><button value="finish">모두 종료</button></form>';
+    document.body.appendChild(dialog);
+    dialog.onclose = () => {
+      dialog.remove();
+      if (dialog.returnValue === 'finish' && group && group.running && group.host) stopRecording(leaving);
+    };
+    dialog.showModal();
+    return;
+  }
+  stopRecording(leaving);
+}
+
+function stopRecording(leaving) {
   if (pending || !send('stop')) return;
   pending = leaving ? 'leave' : 'stop';
   lockActions();
@@ -200,6 +216,17 @@ function receive(data) {
       if (playIntroNext && mapView && route.length >= (selected?.points || 1)) {
         playIntroNext = false;
         mapView.playIntro(false);
+      }
+      break;
+    case 'mapFix':
+      if (mapView?.liveVillage && Number.isFinite(data.lon) && Number.isFinite(data.lat)) {
+        if (!mapView.locationCenter) {
+          mapView.locationCenter = [data.lon, data.lat];
+          if (!mapView.rawRoute.length) mapView.bounds = null;
+          mapView.staticViewKey = '';
+        }
+        mapView.myLocation = [data.lon, data.lat];
+        mapView.draw();
       }
       break;
     case 'devices': showDevices(data); break;
@@ -751,13 +778,16 @@ function applyState(data) {
   }
   if ((changed && pending !== 'leave') || data.message || (pending === 'stop' && !group && !active)) pending = null;
   if (document.body.classList.contains('departed')) return;
-  if (hike && !prior) echoReady = false;
+  const sharedStart = hike && group?.running && (!prior || !priorGroup?.running);
+  const startAnimation = sharedStart || (hike && !prior && !group);
+  if (startAnimation) echoReady = false;
   if (groupDetachedToSolo && tab === 2) {
     tab = 1;
     show();
-  } else if (changed && !(tab === 1 && prior && active)) {
-    show();
-    if (hike && !prior) {
+  } else if (startAnimation || (changed && !(prior && active && (tab === 0 || tab === 1)))) {
+    if (sharedStart && tab !== 0) chooseTab(0);
+    else show();
+    if (startAnimation) {
       startEcho();
       if (refocusStart && document.activeElement === document.body) panel.querySelector('#action')?.focus({preventScroll: true});
       refocusStart = false;
@@ -996,7 +1026,8 @@ function attachMap(item, autoFitRoute = false) {
   mapView.showAllTrails = parkAllTrails;
   mapView.autoFitPending = autoFitRoute;
   mapView.recordMeta = selected || active;
-  mapView.select(item);
+  mapView.allowLocation = !selected && tab === 1;
+  const courseLoaded = mapView.select(item);
   requestMountainWalks(item);
   mapView.setRoute(route, autoFitRoute, selected || active);
 
@@ -1071,6 +1102,7 @@ function attachMap(item, autoFitRoute = false) {
     playIntroNext = false;
     mapView.playIntro(false);
   }
+  return courseLoaded;
 }
 
 function parkMapBarHtml() {
@@ -1084,15 +1116,209 @@ function parkMapBarHtml() {
     '</div></div>';
 }
 
+function bindTrailPreview(view) {
+  const destinationPicker = panel.querySelector('#previewDestination');
+  const trailPicker = panel.querySelector('#previewTrail');
+  const trailOptions = trailPicker.querySelector('.trail-options');
+  const trailSummary = trailPicker.querySelector('summary');
+  const replay = panel.querySelector('#previewCourse');
+  const details = panel.querySelector('#previewDetails');
+  let selectedTrail = null;
+
+  const showSelection = () => {
+    const trail = selectedTrail;
+    view.clearCoursePreview();
+    replay.disabled = trail?.status !== 'ready';
+    details.replaceChildren();
+    if (!trail) {
+      view.fit();
+      return;
+    }
+    renderTrailDetails(details, trail, destinationPicker.value);
+    if (trail.status === 'ready') view.playCoursePreview(trail, destinationPicker.value);
+    else view.fit();
+  };
+  const showTrails = () => {
+    selectedTrail = null;
+    trailOptions.replaceChildren();
+    const displayedTrails = view.trailPreviews.filter(trail =>
+      !destinationPicker.value || trail.destinations.has(destinationPicker.value));
+    trailSummary.textContent = displayedTrails.length ? '등산로 선택 (' + displayedTrails.length + ')' : '경로 데이터 없음';
+    trailPicker.open = false;
+    for (const trail of displayedTrails) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.trail = trail.id;
+      appendTrailName(button, trail, destinationPicker.value);
+      if (trail.officialName) {
+        const official = document.createElement('small');
+        official.textContent = trail.officialName;
+        button.append(official);
+      }
+      button.onclick = () => {
+        selectedTrail = trail;
+        trailSummary.replaceChildren();
+        appendTrailName(trailSummary, trail, destinationPicker.value);
+        trailPicker.open = false;
+        trailSummary.focus();
+        showSelection();
+      };
+      trailOptions.append(button);
+    }
+    showSelection();
+  };
+  destinationPicker.onchange = () => {
+    showTrails();
+    trailPicker.open = trailOptions.childElementCount > 0;
+  };
+  replay.onclick = showSelection;
+
+  return async (course, loading) => {
+    destinationPicker.replaceChildren(new Option('목적지 불러오는 중', ''));
+    trailSummary.textContent = '등산로 불러오는 중';
+    trailOptions.replaceChildren();
+    trailPicker.open = false;
+    selectedTrail = null;
+    destinationPicker.disabled = replay.disabled = true;
+    details.replaceChildren();
+    await loading;
+    if (mapView !== view || view.mountain !== course) return;
+    const places = new Map();
+    for (const trail of view.trailPreviews) {
+      for (const [id, place] of trail.destinations) places.set(id, place);
+    }
+    destinationPicker.replaceChildren(new Option('모든 목적지', ''),
+      ...[...places.values()].map(place => new Option(place.name +
+        (trailPlaceTypes[place.type] ? ' · ' + trailPlaceTypes[place.type] : ''), place.id)));
+    destinationPicker.disabled = places.size === 0;
+    showTrails();
+  };
+}
+
+function appendTrailName(container, trail, selectedPlace) {
+  const stops = trailPreviewStops(trail, selectedPlace);
+  if (!stops.some(stop => stop.name)) {
+    container.append(trail.name);
+    return;
+  }
+  stops.forEach((stop, index) => {
+    if (index) container.append(' → ');
+    const name = stop.shortName || stop.name || stop.role + ' 지점';
+    if (stop.isDestination) {
+      const emphasis = document.createElement('strong');
+      emphasis.textContent = name;
+      container.append(emphasis);
+    } else container.append(name);
+  });
+}
+
+function trailDistance(points, end) {
+  let meters = 0;
+  for (let i = 1; i <= end; i++) {
+    const [lon, lat] = points[i];
+    const [previousLon, previousLat] = points[i - 1];
+    const cosLat = Math.cos((lat + previousLat) * Math.PI / 360);
+    meters += Math.hypot((lon - previousLon) * cosLat, lat - previousLat) * 111195;
+  }
+  return meters;
+}
+
+function trailDuration(totalMinutes) {
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return [hours && hours + '시간', minutes && minutes + '분'].filter(Boolean).join(' ');
+}
+
+function renderTrailDetails(details, trail, selectedPlace) {
+  const stops = trailPreviewStops(trail, selectedPlace);
+  const heading = document.createElement('h3');
+  appendTrailName(heading, trail, selectedPlace);
+  details.append(heading);
+  if (trail.officialName) {
+    const official = document.createElement('p');
+    official.textContent = '공식 탐방코스 · ' + trail.officialName;
+    details.append(official);
+  }
+  const kindLabels = {loop:'순환', outAndBack:'왕복', through:'종주', oneWay:'편도'};
+  const stats = [kindLabels[trail.kind || 'oneWay']].filter(Boolean);
+  if (trail.distanceMeters > 0) stats.push('전체 ' + formatDistance(trail.distanceMeters));
+  else if (trail.status === 'ready') {
+    stats.push('전체 지도 거리 ' + formatDistance(trailDistance(trail.points, trail.points.length - 1)));
+  }
+  if (trail.durationMinutes > 0) stats.push('전체 약 ' + trailDuration(trail.durationMinutes));
+  if (trail.difficulty) stats.push('난이도 ' + trail.difficulty);
+  if (Number.isFinite(trail.ascentMeters)) stats.push('누적 상승 ' + trail.ascentMeters + ' m');
+  if (trail.status === 'ready' && trail.points.every(point => Number.isFinite(point[2]))) {
+    let low = Infinity, high = -Infinity;
+    for (const point of trail.points) {
+      low = Math.min(low, point[2]);
+      high = Math.max(high, point[2]);
+    }
+    stats.push('경로 고도 ' + Math.round(low) + '–' + Math.round(high) + ' m');
+  }
+  const destination = trail.destinations.get(selectedPlace) || trail.destination;
+  if (Number.isFinite(destination?.elevationMeters)) stats.push(destination.name + ' 해발 ' + destination.elevationMeters + ' m');
+  if (destination) {
+    const arrival = [];
+    const end = trail.points.length - 1;
+    if (destination.arrivalMeters > 0) arrival.push(formatDistance(destination.arrivalMeters));
+    else if (trail.status === 'ready' && destination.pointIndex > 0) {
+      const sameExtent = destination.pointIndex === end && trail.distanceMeters > 0;
+      arrival.push(sameExtent ? formatDistance(trail.distanceMeters) :
+        '지도 거리 ' + formatDistance(trailDistance(trail.points, destination.pointIndex)));
+    }
+    const minutes = destination.arrivalMinutes ?? (destination.pointIndex === end && end > 0 ? trail.durationMinutes : undefined);
+    if (minutes > 0) arrival.push('약 ' + trailDuration(minutes));
+    if (arrival.length) {
+      const summary = document.createElement('p');
+      summary.textContent = destination.name + '까지 · ' + arrival.join(' · ');
+      details.append(summary);
+    }
+  }
+
+  if (trail.status !== 'ready') {
+    const message = document.createElement('p');
+    message.textContent = trail.status === 'pending' ? '미리보기 준비 중' : '경로 데이터 없음';
+    details.append(message);
+  }
+  if (stats.length) {
+    const summary = document.createElement('p');
+    summary.textContent = stats.join(' · ');
+    details.append(summary);
+  }
+  if (trail.sourceText) {
+    const source = document.createElement('p');
+    source.textContent = trail.sourceText;
+    details.append(source);
+  }
+  if (stops.length) {
+    const list = document.createElement(trail.status === 'ready' ? 'ol' : 'ul');
+    for (const stop of stops) {
+      const item = document.createElement('li');
+      item.textContent = stop.role + (stop.name ? ' · ' + stop.name : '');
+      list.append(item);
+    }
+    details.append(list);
+  }
+}
+
 function showMap() {
   const liveVillage = Boolean((hike || group) && mountain.kind === 'village');
   const displayCourse = liveVillage ? mountain : (mountain.kind !== 'village' ? mountain : mapCourse);
   if (displayCourse.kind !== 'village') mapCourse = displayCourse;
+  const canPreview = !hike && !group && !liveVillage;
   panel.innerHTML = panelHeading('코스 지도') +
     mountainPicker(Boolean(hike || group), '', {includeVillage: liveVillage, current: displayCourse}) +
     (!liveVillage ? parkMapBarHtml() : '') +
-    mapShell(false, !liveVillage);
-  attachMap(displayCourse, false);
+    (canPreview ? '<div class="trail-preview-tools">' +
+      '<label class="mountain-picker">목적지 <select id="previewDestination" disabled></select></label>' +
+      '<button type="button" id="previewCourse" disabled>다시 재생</button>' +
+      '<details id="previewTrail"><summary>등산로 선택</summary><div class="trail-options"></div></details></div>' : '') +
+    mapShell(false, !liveVillage) +
+    (canPreview ? '<div id="previewDetails" class="trail-preview-details" aria-live="polite"></div>' : '');
+  const courseLoaded = attachMap(displayCourse);
+  const loadPreviewOptions = canPreview ? bindTrailPreview(mapView) : () => {};
+  loadPreviewOptions(displayCourse, courseLoaded);
 
   const syncBarUi = () => {
     const chk = panel.querySelector('#checkAllTrails');
@@ -1129,7 +1355,7 @@ function showMap() {
 
   bindMountain(chosen => {
     mapView.walkedPoints = [];
-    mapView.select(chosen);
+    loadPreviewOptions(chosen, mapView.select(chosen));
     requestMountainWalks(chosen);
   }, {syncHome: false});
 }
@@ -1163,15 +1389,41 @@ function showGroup() {
         ? '<p style="font-size:13px;opacity:.94">📡 주변 참가자 휴대폰에 <b>' + (group.roomTag ? '방 #' + group.roomTag : '방장 신호') +
           '</b> 블루투스 신호를 보내는 중입니다.</p>'
         : '') +
-      '<p>' + (group.host || group.ready ? '연결된 참가자 ' + group.members + '명' : '방장 연결 중') + myBattText + '</p>' +
+      '<p>' + (group.host || group.ready ? '방장 포함 ' + group.members + ' / ' + (group.capacity || 8) + '대' : '방장 연결 중') + myBattText + '</p>' +
+      (!group.host && group.myNumber ? '<p>내 참가 번호 #' + group.myNumber + '</p>' : '') +
+      (group.host ? (group.roster || []).map(member => '<p>참가자 #' + member.number + ' ' + escapeHtml(member.name || '') +
+        ' <button type="button" data-kick="' + escapeHtml(member.id) + '">강퇴</button></p>').join('') : '') +
       '<p>교대 정책: <b>' + groupPolicyLabel(group.policy) + '</b> (' + mins + '분 주기)</p>' +
       (group.running ? '<p>' + group.turn + '번 단말기 차례' + turnBattText + ' · ' +
         (group.gps ? '이 휴대폰이 GPS 기록 중' : '공통 경로 수신 중') + '</p>' : '') +
       '<p style="font-size:12.5px;opacity:.9">블루투스 거리가 멀어지면 동행만 중단되고, 내 GPS 기록은 지도에 계속 매핑됩니다.</p></article>' +
       '<div class="app-actions">' +
-      (group.host && !group.running && group.members > 1 ? '<button data-group-command id="startTogether">동행 시작</button>' : '') +
+      (group.host && !group.running && group.members > 1 && group.prepared === group.members - 1 ? '<button data-group-command id="startTogether">동행 시작</button>' : '') +
+      (!group.host && group.ready && !group.confirmed && !group.running ? '<button id="readyTogether">준비 완료</button>' : '') +
+      (!group.running && group.host ? '<p>참가자 준비 완료 ' + group.prepared + '명</p>' : '') +
+      (!group.running && group.confirmed ? '<p>방장의 시작을 기다리는 중</p>' : '') +
+      (group.running && group.host ? '<p>기록 시작을 확인한 참가자 ' + group.started + '명</p>' : '') +
       (group.running ? '<button id="sharedMap">공통 경로 보기</button>' : '') +
-      '<button data-group-command id="endTogether">' + (group.running ? '동행 종료' : '동행 연결 닫기') + '</button></div>';
+      '<button data-group-command id="endTogether">' + (group.running ? (group.host ? '모두의 기록 종료' : '내 기록 종료') : '동행 연결 닫기') + '</button></div>';
+    panel.querySelectorAll('[data-kick]').forEach(button => {
+      button.onclick = () => {
+        const member = group?.roster?.find(item => item.id === button.dataset.kick);
+        if (!group?.host || !member) return;
+        const dialog = document.createElement('dialog');
+        dialog.innerHTML = '<p></p><form method="dialog"><button value="cancel">취소</button><button value="kick">강퇴</button></form>';
+        dialog.querySelector('p').textContent = '참가자 #' + member.number + ' ' + (member.name || '') + '님을 동행에서 내보낼까요?';
+        dialog.onclose = () => {
+          dialog.remove();
+          if (dialog.returnValue === 'kick' && group?.host && group.roster.some(item => item.id === member.id)) {
+            send('kickMember', {id:member.id});
+          }
+        };
+        document.body.appendChild(dialog);
+        dialog.showModal();
+      };
+    });
+    const ready = panel.querySelector('#readyTogether');
+    if (ready) ready.onclick = () => send('beginGroup');
     const start = panel.querySelector('#startTogether');
     if (start) start.onclick = () => {
       if (send('beginGroup')) { pending = 'begin'; lockActions(); }

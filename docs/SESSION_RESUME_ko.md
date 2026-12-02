@@ -2,8 +2,12 @@
 
 ## 현재 작업 상태 (2026-12-02)
 
-현재 작업 버전은 `0.4.4` (`versionCode=20`)이다. Android 패키지는 `org.zetamesh.gnss.v3`이다.
+현재 작업 버전은 `0.4.14` (`versionCode=30`)이다. Android 패키지는 `org.zetamesh.gnss.v3`이다.
 
+- `0.4.14`는 코스 지도 미리보기 패널의 흰색 칸 렌더링 오류를 수정하고, KNPS 외곽 경로(`백무동 → 세석평전`, `성삼재 → 노고단고개 → 노고단` 등)도 초록색 전체 등산로 레이어에 통합했다.
+
+- 로컬 0.4.13은 통과 순서대로 코스 이름을 생성하며, 지리산에 공식 좌표를 바탕으로 재생 가능한 12개 경로를 추가했다. 원본 위치와 확인한 범위는 [지리산 데이터 조사](JIRISAN_TRAIL_AUDIT_ko.md)에 기록했다.
+- 0.4.12는 코스 지도에서 목적지 필터, 재생 경로와 번호 표식을 제공한다. 데이터 등록과 내장산 순환 코스의 좌표 확보 상태는 [등산로 등록](TRAIL_PREVIEW_ko.md)에 기록했다.
 - GitHub의 `main`과 `development/v3`에 0.4.4 소스가 있다. 다른 PC에서 작업을 재개할 때는 저장소를 복제하고 `development/v3` 브랜치로 전환한 뒤 저장소 루트에서 `python tools/resume_check.py`를 실행한다.
 - 기존 빌드는 `android/eco-trekking/build/EcoTrekking-0.4.3.apk`, 동일한 서명으로 검증한 업데이트는 `.local-test/verified-build/EcoTrekking-0.4.4.apk`이다. 업데이트 APK의 SHA-256은 `3F2BDB9EA780BA3A3459AC0FC5CD8B62F376AA66141709E9378C2A9A7A336658`이다.
 - Android 15 에뮬레이터에서 0.4.3→0.4.4 업데이트, 합성 로그인 상태 유지, 이전 산행 원본 보존, 16만 좌표 복원 및 재부팅 후 3일 주기 작업 예약 유지를 확인했다. 로그아웃 상태에서 예약 작업을 강제 실행해 실제 Supabase 점검 행 조회도 확인했다. 실제 계정과 갤럭시 단말 검증은 다음 작업에 있다.
