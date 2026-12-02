@@ -1248,6 +1248,29 @@ class TrekkingMap {
     return this.gpsSnap;
   }
 
+  computeParkTileSpec() {
+    const def = this.mountain?.parkTile || {
+      lon: this.mountain?.center?.[0] || 0,
+      lat: this.mountain?.center?.[1] || 0,
+      zoom: 13
+    };
+    if (!this.bounds) return def;
+    const [xmin, xmax, ymin, ymax] = this.bounds;
+    const cLon = (xmin + xmax) / 2;
+    const cLat = (ymin + ymax) / 2;
+    const span = Math.max(xmax - xmin, ymax - ymin);
+    // Keep default cached tile when the focused route is already inside it
+    if (Math.abs(cLon - def.lon) < 0.025 && Math.abs(cLat - def.lat) < 0.020 && span < 0.055) {
+      return def;
+    }
+    const zoom = span > 0.14 ? 11 : span > 0.07 ? 12 : span > 0.03 ? 13 : 14;
+    return {
+      lon: Math.round(cLon * 200) / 200,
+      lat: Math.round(cLat * 200) / 200,
+      zoom
+    };
+  }
+
   setParkBaseMode(mode) {
     if (!['storybook', 'terrain', 'hybrid'].includes(mode)) return this.parkBaseMode;
     this.parkBaseMode = mode;
@@ -2681,7 +2704,7 @@ class TrekkingMap {
       pixelsPerMeter = mapScale2D / metersPerBasePx;
       activeTile = STORYBOOK_ASSETS.getGoogleTile(tileSpec.lat, tileSpec.lon, baseZ, this.rawRoute.length ? this.rawRoute : this.route);
     } else {
-      const pSpec = this.mountain?.parkTile || {lon: this.mountain?.center?.[0] || lon, lat: this.mountain?.center?.[1] || lat, zoom: 13};
+      const pSpec = this.computeParkTileSpec();
       const baseZ = pSpec.zoom;
       const minWx = mercX(xmin, baseZ), maxWx = mercX(xmax, baseZ);
       const minWy = mercY(ymax, baseZ), maxWy = mercY(ymin, baseZ);
@@ -2833,7 +2856,8 @@ class TrekkingMap {
         const groundImg = isNight ? parkTile.getNightCanvas() : parkTile.img;
         this.drawWarped3DGround(ctx, groundImg, w, h, uxCenter, uyCenter, drawW, drawH, tilt, fov, cyOrigin, isNight);
       } else {
-        const [cx, cy] = project3D(this.mountain.center, 0);
+        const ringCenter = this.bounds ? [(xmin + xmax) / 2, (ymin + ymax) / 2] : this.mountain.center;
+        const [cx, cy] = project3D(ringCenter, 0);
         const squash = 1 - 0.36 * tiltRatio;
         for (let ring = 4; ring >= 1; ring--) {
           const elev = (5 - ring) * 6 * tiltRatio;
@@ -3151,12 +3175,13 @@ class TrekkingMap {
       const t = STORYBOOK_ASSETS.getGoogleTile(spec.lat, spec.lon, spec.zoom, this.rawRoute.length ? this.rawRoute : this.route);
       tileReadyKey = t && t.fairy ? (t.lon + ',' + t.lat + ',' + t.zoom + ',' + (t.hasPaperWash ? 1 : 0)) : 'pending';
     } else {
-      const pSpec = this.mountain?.parkTile || {lon: this.mountain?.center?.[0] || 0, lat: this.mountain?.center?.[1] || 0, zoom: 13};
+      const pSpec = this.computeParkTileSpec();
       const pt = (this.parkBaseMode === 'terrain' || this.parkBaseMode === 'hybrid')
         ? STORYBOOK_ASSETS.getParkTile(pSpec.lat, pSpec.lon, pSpec.zoom, this.parkBaseMode)
         : null;
       tileReadyKey = [
         'mtn', this.lines.length, this.parkBaseMode,
+        pSpec.lat, pSpec.lon, pSpec.zoom,
         this.showAllTrails ? 1 : 0,
         this.walkedPoints.length,
         pt ? (pt.ready ? 'ok' : pt.failed ? 'err' : 'load') : 'sb'

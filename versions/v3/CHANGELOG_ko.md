@@ -1,5 +1,10 @@
 # 에코 트레킹 변경 및 검증 이력
 
+## EcoTrekking 0.4.15 (versionCode 31)
+
+- 의신마을·노고단고개 등 기본 타일(천왕봉) 외곽 코스 선택 시 `computeParkTileSpec()`가 현재 코스 범위(`this.bounds`) 중심으로 Google 등고선/위성 타일과 줌을 동적 계산하도록 수정해 출발 지점 등고선 잘림을 해결했다.
+- 동화 모드 등고선 배경도 현재 코스 중심으로 맞춰 그려지도록 수정했다.
+
 ## EcoTrekking 0.4.14 (versionCode 30)
 
 - 코스 지도 미리보기 패널(`#previewCourse`, `#previewTrail`, `.trail-preview-details` 등)이 기본 흰색 버튼/투명 패널로 보이던 CSS 대비 오류를 수정해 3개 테마(`forest`, `morning`, `night`) 스킨과 통일했다.
