@@ -134,7 +134,7 @@ async function test() {
     await details.getByText('경유 · 로타리대피소').waitFor();
     await chooseTrail('guide-baengmu-jungsanri');
     assert.equal(await details.locator('h3').textContent(), '백무동 → 장터목 → 천왕봉 → 로타리 → 중산리');
-    await details.getByText('미리보기 준비 중').waitFor();
+    await details.getByText('종점 · 중산리 들머리').waitFor();
     await destination.selectOption('jangteomok');
     assert.ok(await trailButtons.count() >= 2);
     await chooseTrail('baengmudong-return');
