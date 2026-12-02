@@ -984,13 +984,13 @@ function startEcho() {
   echoFrame = requestAnimationFrame(frame);
 }
 
-function mapShell(isHistoryView = false, isParkItem = true) {
+function mapShell(isHistoryView = false) {
   const baseLabelMap = {terrain: '등고선', hybrid: '위성', storybook: '동화'};
   return '<section class="map-card" aria-label="경로 지도"><div class="map-frame">' +
     '<div class="flight-badge" id="flightBadge" hidden></div>' +
     '<canvas aria-label="지도와 기록 경로"></canvas><div class="map-tools" aria-label="지도 조작">' +
     (isHistoryView ? '<button id="replayIntro" class="intro-btn">지구본 비행</button>' : '') +
-    (isHistoryView && isParkItem ? '<button id="cycleParkBase" class="mode-on">' + (baseLabelMap[parkBaseMode] || '등고선') + '</button>' : '') +
+    (isHistoryView ? '<button id="cycleParkBase" class="' + (parkBaseMode !== 'storybook' ? 'mode-on' : '') + '">' + (baseLabelMap[parkBaseMode] || '등고선') + '</button>' : '') +
     '<button id="toggle3D" class="mode-on">3D 뷰</button>' +
     '<button id="toggleSnap" class="mode-on">GPS 보정</button>' +
     (isHistoryView ? '<button id="toggleStamps" class="stamp-on">스탬프</button>' : '') +
@@ -1045,6 +1045,9 @@ function attachMap(item, autoFitRoute = false) {
       mapView.setParkBaseMode(next);
       cycleBaseBtn.textContent = labels[next];
       cycleBaseBtn.classList.toggle('mode-on', next !== 'storybook');
+      panel.querySelectorAll('[data-park-base]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.parkBase === parkBaseMode);
+      });
     };
   }
 
@@ -1105,15 +1108,51 @@ function attachMap(item, autoFitRoute = false) {
   return courseLoaded;
 }
 
-function parkMapBarHtml() {
+function parkMapBarHtml(showAllTrailsBadge = true) {
   parkAllTrails = true;
+  const leftItem = showAllTrailsBadge
+    ? '<button type="button" id="checkAllTrails" class="park-trail-check checked" aria-pressed="true" disabled>✓ 전체 등산로</button>'
+    : '<span class="park-trail-check checked" aria-hidden="true">배경 지도</span>';
   return '<div class="park-map-bar" id="parkMapBar" role="group" aria-label="등산로 및 배경 지도 설정">' +
-    '<button type="button" id="checkAllTrails" class="park-trail-check checked" aria-pressed="true" disabled>✓ 전체 등산로</button>' +
+    leftItem +
     '<div class="park-base-switch" role="group" aria-label="배경 지도 종류">' +
     '<button type="button" data-park-base="terrain" class="' + (parkBaseMode === 'terrain' ? 'active' : '') + '">등고선</button>' +
     '<button type="button" data-park-base="hybrid" class="' + (parkBaseMode === 'hybrid' ? 'active' : '') + '">위성</button>' +
     '<button type="button" data-park-base="storybook" class="' + (parkBaseMode === 'storybook' ? 'active' : '') + '">동화</button>' +
     '</div></div>';
+}
+
+function bindMapBaseBar() {
+  const labels = {terrain: '등고선', hybrid: '위성', storybook: '동화'};
+  const syncBarUi = () => {
+    parkAllTrails = true;
+    const chk = panel.querySelector('#checkAllTrails');
+    if (chk) {
+      chk.classList.add('checked');
+      chk.setAttribute('aria-pressed', 'true');
+      chk.textContent = '✓ 전체 등산로';
+      chk.disabled = true;
+    }
+    panel.querySelectorAll('[data-park-base]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.parkBase === parkBaseMode);
+    });
+    const cycleBtn = panel.querySelector('#cycleParkBase');
+    if (cycleBtn) {
+      cycleBtn.textContent = labels[parkBaseMode] || '등고선';
+      cycleBtn.classList.toggle('mode-on', parkBaseMode !== 'storybook');
+    }
+  };
+  mapView?.setShowAllTrails(true);
+  panel.querySelectorAll('[data-park-base]').forEach(btn => {
+    btn.onclick = () => {
+      const mode = btn.dataset.parkBase;
+      parkBaseMode = mode;
+      if (mode !== 'storybook') lastRealParkMode = mode;
+      mapView?.setParkBaseMode(mode);
+      syncBarUi();
+    };
+  });
+  syncBarUi();
 }
 
 function bindTrailPreview(view) {
@@ -1310,40 +1349,17 @@ function showMap() {
   const canPreview = !hike && !group && !liveVillage;
   panel.innerHTML = panelHeading('코스 지도') +
     mountainPicker(Boolean(hike || group), '', {includeVillage: liveVillage, current: displayCourse}) +
-    (!liveVillage ? parkMapBarHtml() : '') +
+    parkMapBarHtml(!liveVillage) +
     (canPreview ? '<div class="trail-preview-tools">' +
       '<label class="mountain-picker">목적지 <select id="previewDestination" disabled></select></label>' +
       '<button type="button" id="previewCourse" disabled>다시 재생</button>' +
       '<details id="previewTrail"><summary>등산로 선택</summary><div class="trail-options"></div></details></div>' : '') +
-    mapShell(false, !liveVillage) +
+    mapShell(false) +
     (canPreview ? '<div id="previewDetails" class="trail-preview-details" aria-live="polite"></div>' : '');
   const courseLoaded = attachMap(displayCourse);
   const loadPreviewOptions = canPreview ? bindTrailPreview(mapView) : () => {};
   loadPreviewOptions(displayCourse, courseLoaded);
-
-  const syncBarUi = () => {
-    parkAllTrails = true;
-    const chk = panel.querySelector('#checkAllTrails');
-    if (chk) {
-      chk.classList.add('checked');
-      chk.setAttribute('aria-pressed', 'true');
-      chk.textContent = '✓ 전체 등산로';
-      chk.disabled = true;
-    }
-    panel.querySelectorAll('[data-park-base]').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.parkBase === parkBaseMode);
-    });
-  };
-  mapView.setShowAllTrails(true);
-  panel.querySelectorAll('[data-park-base]').forEach(btn => {
-    btn.onclick = () => {
-      const mode = btn.dataset.parkBase;
-      parkBaseMode = mode;
-      if (mode !== 'storybook') lastRealParkMode = mode;
-      mapView.setParkBaseMode(mode);
-      syncBarUi();
-    };
-  });
+  bindMapBaseBar();
 
   bindMountain(chosen => {
     mapView.walkedPoints = [];
@@ -1573,8 +1589,11 @@ function showHistory() {
     const targetMtn = mountains.find(item => item.name === selected.mountain) || mountains[0];
     panel.innerHTML = panelHeading('산행 경로', '← 기록 목록') +
       '<p class="relay" id="historySummary">' + escapeHtml(selected.mountain) + ' · ' + formatDistance(selected.meters) + ' · ' +
-      selected.points + '개 위치</p>' + mapShell(true, targetMtn.kind !== 'village');
+      selected.points + '개 위치</p>' +
+      parkMapBarHtml(targetMtn.kind !== 'village') +
+      mapShell(true);
     attachMap(targetMtn, true);
+    bindMapBaseBar();
     return;
   }
   const cloudBar = cloud.loggedIn

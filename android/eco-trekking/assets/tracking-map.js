@@ -1349,7 +1349,17 @@ class TrekkingMap {
   }
 
   updateParkCaption() {
-    if (!this.caption || !this.mountain || this.mountain.kind === 'village') return;
+    if (!this.caption || !this.mountain) return;
+    if (this.isVillageMode()) {
+      if (this.parkBaseMode === 'terrain') {
+        this.caption.textContent = 'Google 등고선 지형도 (오프라인 자동 캐시) · 도로 벡터 GPS 보정';
+      } else if (this.parkBaseMode === 'hybrid') {
+        this.caption.textContent = 'Google 실제 위성 지도 (오프라인 자동 캐시) · 도로 벡터 GPS 보정';
+      } else {
+        this.caption.textContent = 'Google Maps API · 도로 벡터 GPS 보정 & 3D 동화 디오라마';
+      }
+      return;
+    }
     const src = this.trailSource || '국립공원 탐방로';
     if (this.parkBaseMode === 'terrain') {
       this.caption.textContent = 'Google 등고선 지형도 (오프라인 자동 캐시) · ' + src;
@@ -1776,6 +1786,9 @@ class TrekkingMap {
     if (this.isVillageMode()) {
       const spec = this.computeTileSpec();
       STORYBOOK_ASSETS.getGoogleTile(spec.lat, spec.lon, spec.zoom, this.rawRoute);
+      if (this.parkBaseMode === 'terrain' || this.parkBaseMode === 'hybrid') {
+        STORYBOOK_ASSETS.getParkTile(spec.lat, spec.lon, spec.zoom, this.parkBaseMode);
+      }
     }
 
     const start = performance.now();
@@ -2799,6 +2812,9 @@ class TrekkingMap {
       const metersPerBasePx = (156543.03392 * Math.cos(lat * Math.PI / 180)) / Math.pow(2, baseZ);
       pixelsPerMeter = mapScale2D / metersPerBasePx;
       activeTile = STORYBOOK_ASSETS.getGoogleTile(tileSpec.lat, tileSpec.lon, baseZ, this.rawRoute.length ? this.rawRoute : this.route);
+      if (this.parkBaseMode === 'terrain' || this.parkBaseMode === 'hybrid') {
+        parkTile = STORYBOOK_ASSETS.getParkTile(tileSpec.lat, tileSpec.lon, baseZ, this.parkBaseMode);
+      }
     } else {
       const pSpec = this.computeParkTileSpec();
       const baseZ = pSpec.zoom;
@@ -2865,12 +2881,22 @@ class TrekkingMap {
     };
 
     // 1. Render 3D Warped Ground Canvas (or Park Contour Ground)
-    if (villageMode && activeTile && activeTile.fairy) {
+    const villageRealMap = villageMode && this.parkBaseMode !== 'storybook' && Boolean(parkTile && parkTile.ready && !parkTile.failed);
+    const villageStorybook = villageMode && !villageRealMap;
+    if (villageRealMap) {
+      this.updateParkCaption();
+      const tWx = mercX(parkTile.lon, parkTile.zoom);
+      const tWy = mercY(parkTile.lat, parkTile.zoom);
+      const zFactor = Math.pow(2, tileSpec.zoom - parkTile.zoom);
+      const drawW = parkTile.w * zFactor * mapScale2D;
+      const drawH = parkTile.h * zFactor * mapScale2D;
+      const uxCenter = panX + (tWx * zFactor - centerWx) * mapScale2D;
+      const uyCenter = panY + (tWy * zFactor - centerWy) * mapScale2D;
+      const groundImg = isNight ? parkTile.getNightCanvas() : parkTile.img;
+      this.drawWarped3DGround(ctx, groundImg, w, h, uxCenter, uyCenter, drawW, drawH, tilt, fov, cyOrigin, isNight);
+    } else if (villageMode && activeTile && activeTile.fairy) {
       const fairy = activeTile.fairy;
-      if (this.caption && this.mountain?.kind !== 'village') {
-        const autoCap = 'Google Maps API (©2026 TMap) · 도로 벡터 GPS 보정 & 3D 동화 디오라마';
-        if (this.caption.textContent !== autoCap) this.caption.textContent = autoCap;
-      }
+      this.updateParkCaption();
       const baseZ = tileSpec.zoom;
       const tWx = mercX(activeTile.lon, activeTile.zoom);
       const tWy = mercY(activeTile.lat, activeTile.zoom);
@@ -3124,7 +3150,7 @@ class TrekkingMap {
     }
 
     // 4. Draw Upright 3D Vector Cottages, 3D Pines & Broadleaf Groves (sorted back-to-front in 3D!)
-    if (villageMode && activeTile?.fairy?.sceneryList) {
+    if (villageStorybook && activeTile?.fairy?.sceneryList) {
       const list = activeTile.fairy.sceneryList;
       const objScaleBase = Math.min(1.38, Math.max(0.76, mapScale2D));
       for (let i = 0; i < list.length; i++) {
@@ -3150,14 +3176,14 @@ class TrekkingMap {
 
     // 5. Atmospheric Mood Glaze + Night Cottage Lantern Lights
     const cottageWinsScreen = [];
-    const realParkActive = !villageMode && parkTile && parkTile.ready && !parkTile.failed;
+    const realParkActive = villageRealMap || (!villageMode && parkTile && parkTile.ready && !parkTile.failed);
     if (isNight) {
       if (!realParkActive) {
         ctx.fillStyle = 'rgba(16, 26, 50, 0.44)';
         ctx.fillRect(0, 0, w, h);
       }
 
-      if (villageMode && activeTile?.fairy?.cottageWindows && projected.length) {
+      if (villageStorybook && activeTile?.fairy?.cottageWindows && projected.length) {
         const wins = activeTile.fairy.cottageWindows;
         for (let i = 0; i < wins.length; i++) {
           const [wx, wy] = project3D(wins[i], 3 * tiltRatio);
@@ -3194,7 +3220,7 @@ class TrekkingMap {
       }
     }
 
-    if (villageMode && activeTile?.fairy?.zoneLabels) {
+    if (villageStorybook && activeTile?.fairy?.zoneLabels) {
       this.drawZoneRibbons(ctx, w, h, activeTile.fairy.zoneLabels, project3D, placedBoxes, isNight);
     } else if (!villageMode && this.mountain?.landmarks) {
       this.drawMountainLandmarks(ctx, w, h, this.mountain.landmarks, project3D, placedBoxes, isNight, tiltRatio);
@@ -3276,7 +3302,12 @@ class TrekkingMap {
     if (villageMode) {
       const spec = this.computeTileSpec();
       const t = STORYBOOK_ASSETS.getGoogleTile(spec.lat, spec.lon, spec.zoom, this.rawRoute.length ? this.rawRoute : this.route);
-      tileReadyKey = t && t.fairy ? (t.lon + ',' + t.lat + ',' + t.zoom + ',' + (t.hasPaperWash ? 1 : 0)) : 'pending';
+      const pt = (this.parkBaseMode === 'terrain' || this.parkBaseMode === 'hybrid')
+        ? STORYBOOK_ASSETS.getParkTile(spec.lat, spec.lon, spec.zoom, this.parkBaseMode)
+        : null;
+      const fairyKey = t && t.fairy ? (t.lon + ',' + t.lat + ',' + t.zoom + ',' + (t.hasPaperWash ? 1 : 0)) : 'pending';
+      const ptKey = pt ? (pt.ready ? 'ok' : pt.failed ? 'err' : 'load') : 'sb';
+      tileReadyKey = ['vlg', this.parkBaseMode, fairyKey, ptKey].join(':');
     } else {
       const pSpec = this.computeParkTileSpec();
       const fetchMode = this.parkBaseMode === 'hybrid' ? 'hybrid' : 'terrain';

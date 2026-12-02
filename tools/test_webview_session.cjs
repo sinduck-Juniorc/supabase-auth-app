@@ -58,6 +58,16 @@ async function test() {
     ] };
     await reply(historyReply);
     await page.getByText('first-account-walk', {exact: true}).waitFor();
+    await page.getByText('first-account-walk', {exact: true}).click();
+    assert.equal(await page.locator('[data-park-base]').count(), 3);
+    await page.locator('[data-park-base="hybrid"]').click();
+    assert.equal(await page.evaluate(() => mapView.parkBaseMode), 'hybrid');
+    await page.locator('[data-park-base="storybook"]').click();
+    assert.equal(await page.evaluate(() => mapView.parkBaseMode), 'storybook');
+    await page.locator('[data-park-base="terrain"]').click();
+    assert.equal(await page.evaluate(() => mapView.parkBaseMode), 'terrain');
+    await page.locator('#backNav').click();
+    await page.getByText('first-account-walk', {exact: true}).waitFor();
     await page.locator('#logoutBtn').click();
     await page.locator('#logoutAsk button[value=cancel]').click();
     assert.equal(await page.evaluate(() => commands.some(cmd => cmd.kind === 'authSignOut')), false);

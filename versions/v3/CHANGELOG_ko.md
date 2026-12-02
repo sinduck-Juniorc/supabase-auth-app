@@ -1,5 +1,10 @@
 # 에코 트레킹 변경 및 검증 이력
 
+## EcoTrekking 0.4.24 (versionCode 40)
+
+- 이전 버전(`v0.1.0`~`v0.3.x`)에서 백업된 기록(`0.91km`, `1.15km` 등 국립공원 외곽 보행 기록) 및 `일상 산책` 기록 열람 시 `villageMode`가 기존 `동화` 배경만 고정 렌더링하던 문제를 수정해, **모든 기록 상세 보기 및 실시간 산책 지도에서 항상 `등고선`·`위성`·`동화` 3단 전환 바와 3종 지도 렌더링이 모두 작동**하도록 통합했다.
+- 향후 업데이트에서도 모든 백업 기록이 3종 지도 정책을 유지하도록 `AGENTS.md` 불변 규칙과 `tools/test_webview_session.cjs` 자동 회귀 검증에 반영했다.
+
 ## EcoTrekking 0.4.23 (versionCode 39)
 
 - 클라우드 기록 복원 시 `CloudSyncManager.quoteFilterValue()`가 `client_uid=eq.` 값 앞뒤에 큰따옴표(`"..."`)를 붙여 PostgREST가 리터럴 따옴표 문자열로 조회하면서 빈 배열(`[]`)이 반환돼 기록 다운로드가 누락되던 버그를 `Uri.encode(value)`로 수정했다.
