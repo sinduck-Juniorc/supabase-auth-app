@@ -3359,7 +3359,7 @@ class TrekkingMap {
 
     const baseZ = villageMode
       ? this.computeTileSpec().zoom
-      : (this.mountain?.parkTile?.zoom || 13);
+      : this.computeParkTileSpec().zoom;
     const minWx = mercX(xmin, baseZ), maxWx = mercX(xmax, baseZ);
     const minWy = mercY(ymax, baseZ), maxWy = mercY(ymin, baseZ);
     const fitScale = Math.min(
